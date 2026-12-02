@@ -68,6 +68,13 @@ CALIBRATION_DONE: Final = "Calibration saved. Your focus checks now use your own
 CALIBRATION_LOAD_FAILED: Final = (
     "Your saved calibration could not be read, so wider margins are used until you calibrate again."
 )
+SETTINGS_LOAD_FAILED: Final = "Your saved settings could not be read, so the defaults are used."
+SETTINGS_SAVE_FAILED: Final = (
+    "Your settings could not be saved. They apply until you close the app."
+)
+APP_TRACKING_UNAVAILABLE: Final = (
+    "App tracking is unavailable on this computer. Camera checks still work."
+)
 
 
 def minutes(seconds: float) -> str:

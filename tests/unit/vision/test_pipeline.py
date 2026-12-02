@@ -145,6 +145,21 @@ def test_phone_runs_every_n_frames_starting_with_the_first() -> None:
     assert phone.calls == 3
 
 
+def test_use_phone_switches_detector_and_cadence_from_the_next_frame() -> None:
+    first, second = FakePhone(), FakePhone()
+    pipe = make(phone=first, phone_every=3)
+    pipe.process(FRAME)
+    pipe.use_phone(second, 2)
+    ran = [pipe.process(FRAME).phone_ran for _ in range(4)]
+    assert ran == [False, True, False, True]
+    assert (first.calls, second.calls) == (1, 2)
+
+
+def test_use_phone_rejects_a_zero_cadence() -> None:
+    with pytest.raises(ValueError):
+        make().use_phone(FakePhone(), 0)
+
+
 def test_phones_are_reported_only_when_the_detector_ran() -> None:
     pipe = make(phone_every=2)
     first, second = pipe.process(FRAME), pipe.process(FRAME)

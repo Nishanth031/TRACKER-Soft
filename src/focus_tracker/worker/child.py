@@ -15,9 +15,10 @@ from __future__ import annotations
 import contextlib
 import json
 from collections.abc import Callable, Mapping, Sequence
-from typing import Final, NoReturn, Protocol
+from typing import TYPE_CHECKING, Final, NoReturn, Protocol
 
 from focus_tracker.core.signals import SignalFrame
+from focus_tracker.core.tiers import DEFAULT_TIER, TierProfile, profile_for
 from focus_tracker.worker.parent import ParentWatch
 from focus_tracker.worker.pipe import open_stdio_channel
 from focus_tracker.worker.protocol import (
@@ -28,6 +29,9 @@ from focus_tracker.worker.protocol import (
     encode,
 )
 from focus_tracker.worker.tripwire import set_reporter
+
+if TYPE_CHECKING:
+    from focus_tracker.platform.power import PowerProbe
 
 STOP_REQUEST: Final = b"stop"
 MAX_REQUEST_BYTES: Final = 16
@@ -57,6 +61,17 @@ class FramePipeline[F](Protocol):
     def process(self, frame: F) -> SignalFrame: ...
 
 
+class Governor(Protocol):
+    """What the loop needs from ``tiering.TierGovernor``."""
+
+    @property
+    def status_code(self) -> str: ...
+
+    def observe(self, signal: SignalFrame) -> bool: ...
+
+    def pace(self) -> None: ...
+
+
 def send_status(conn: Channel, kind: StatusKind, code: str) -> None:
     """Best-effort status report; a parent that has gone away is not an error here."""
     with contextlib.suppress(OSError, ValueError):
@@ -72,6 +87,7 @@ def serve[F](
     source: FrameSource[F],
     pipeline: FramePipeline[F],
     parent_alive: Callable[[], bool] = _always_alive,
+    governor: Governor | None = None,
 ) -> None:
     """Pump frames until the source ends, the parent asks to stop or goes, or processing fails.
 
@@ -80,15 +96,24 @@ def serve[F](
     ``stopped`` status are in ``finally`` so a crash inside the pipeline still
     gives the camera back. The release comes before any status that could block on
     a hung parent, and no status is attempted once the link is known to be lost.
+    With a governor the loop is paced to the tier's frame rate and each tier change is
+    reported as a fixed status code.
     """
     link_lost = False
     try:
         send_status(conn, "ready", "ok")
+        if governor is not None:
+            send_status(conn, "ready", governor.status_code)
         while parent_alive() and not _stop_requested(conn):
             frame = source.read()
             if frame is None:
                 break
-            conn.send_bytes(encode(pipeline.process(frame)))
+            signal = pipeline.process(frame)
+            conn.send_bytes(encode(signal))
+            if governor is not None:
+                if governor.observe(signal):
+                    send_status(conn, "ready", governor.status_code)
+                governor.pace()
     except OSError:
         link_lost = True
     except Exception:
@@ -120,18 +145,34 @@ def main(
     source_spec: Mapping[str, str | int | float],
     threads: int,
     parent_alive: Callable[[], bool] = _always_alive,
+    power: PowerProbe | None = None,
 ) -> None:
     """Build the vision stack and serve; the tripwire is already installed by the entry module.
 
     The pipeline is built before the camera is opened so a failed model check
-    never switches the camera on.
+    never switches the camera on. Power calls happen here, in the worker process,
+    after the tripwire and before any model or camera work.
     """
     try:
+        from focus_tracker.platform.power import get_power
         from focus_tracker.vision.models import ModelIntegrityError
-        from focus_tracker.vision.pipeline import build_pipeline
+        from focus_tracker.vision.pipeline import PhoneModels, build_pipeline
+        from focus_tracker.worker.tiering import (
+            lower_footprint,
+            make_governor,
+            parse_tier,
+            small_model_fetched,
+        )
+
+        probe = power if power is not None else get_power()
+        lower_footprint(probe)
+        pinned = parse_tier(source_spec)
+        small = small_model_fetched(models_dir)
+        phones = PhoneModels(models_dir, threads)
+        initial = profile_for(pinned if pinned is not None else DEFAULT_TIER, small)
 
         try:
-            pipeline = build_pipeline(models_dir, threads)
+            pipeline = build_pipeline(models_dir, threads, initial, phones)
         except ModelIntegrityError:
             send_status(conn, "error", "model_integrity")
             return
@@ -145,10 +186,15 @@ def main(
         except Exception:
             send_status(conn, "error", "camera_open_failed")
             return
+
+        def apply(profile: TierProfile) -> None:
+            pipeline.use_phone(phones.get(profile.phone_model), profile.phone_every)
+
+        governor = make_governor(pinned, small, probe, apply)
     except Exception:
         send_status(conn, "error", "pipeline_failed")
         return
-    serve(conn, source, pipeline, parent_alive)
+    serve(conn, source, pipeline, parent_alive, governor)
 
 
 def _reject_constant(token: str) -> NoReturn:

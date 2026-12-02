@@ -16,6 +16,7 @@ from typing import Final
 import numpy as np
 
 from focus_tracker.core.signals import PhoneBox, SignalFrame, StageTiming
+from focus_tracker.core.tiers import PhoneModel, TierProfile
 from focus_tracker.vision.camera import Frame
 from focus_tracker.vision.eye import eye_aspect_ratio, iris_offset
 from focus_tracker.vision.face_detector import FaceDetector
@@ -55,6 +56,13 @@ class Pipeline:
         self._pose = HeadPoseEstimator()
         self._seq = 0
         self._timings: list[StageTiming] = []
+
+    def use_phone(self, phone: PhoneDetector, phone_every: int) -> None:
+        """Switch the phone detector and its cadence when the tier changes."""
+        if phone_every < 1:
+            raise ValueError("phone_every must be at least 1")
+        self._phone = phone
+        self._phone_every = phone_every
 
     def process(self, frame: Frame) -> SignalFrame:
         if frame.ndim != 3 or frame.shape[2] != 3 or frame.dtype != np.uint8:
@@ -158,17 +166,51 @@ class _Face:
         self.iris = iris
 
 
-def build_pipeline(models_dir: str, threads: int) -> Pipeline:
+class PhoneModels:
+    """Builds each phone model at most once, on first use.
+
+    Why: a tier change must not reload a model from disk, and YOLOX-S (large) is
+    never built unless a tier asks for it.
+    """
+
+    def __init__(self, models_dir: str, threads: int) -> None:
+        self._models_dir = models_dir
+        self._threads = threads
+        self._built: dict[PhoneModel, PhoneDetector] = {}
+
+    def get(self, model: PhoneModel) -> PhoneDetector:
+        if model not in self._built:
+            from focus_tracker.vision.models import create_session
+            from focus_tracker.vision.phone import YoloxPhoneDetector
+
+            session = create_session(model.value, self._models_dir, self._threads)
+            self._built[model] = YoloxPhoneDetector(session)
+        return self._built[model]
+
+
+def build_pipeline(
+    models_dir: str,
+    threads: int,
+    profile: TierProfile | None = None,
+    phones: PhoneModels | None = None,
+) -> Pipeline:
     """Load the verified models and wire the real detectors.
 
-    Imported lazily so unit tests of the pipeline never import ONNX Runtime.
+    Imported lazily so unit tests of the pipeline never import ONNX Runtime. Without
+    a profile the pipeline runs YOLOX-Nano every third frame.
     """
+    import cv2
+
     from focus_tracker.vision.face_detector import YuNetDetector
     from focus_tracker.vision.landmarks import OnnxLandmarkModel
     from focus_tracker.vision.models import create_session, load_verified_bytes
-    from focus_tracker.vision.phone import YoloxPhoneDetector
 
+    # OpenCV defaults to one thread per logical core (20 on the bench laptop) for
+    # YuNet and resizing, and its pool keeps those threads busy; cap it like ORT.
+    cv2.setNumThreads(max(1, threads))
     detector = YuNetDetector.from_bytes(load_verified_bytes("yunet_2023mar", models_dir))
     landmarks = OnnxLandmarkModel(create_session("face_landmarks", models_dir, threads))
-    phone = YoloxPhoneDetector(create_session("yolox_nano", models_dir, threads))
-    return Pipeline(detector, landmarks, phone, phone_every=3, clock=time.perf_counter)
+    models = phones or PhoneModels(models_dir, threads)
+    model = profile.phone_model if profile else PhoneModel.NANO
+    every = profile.phone_every if profile else 3
+    return Pipeline(detector, landmarks, models.get(model), every, time.perf_counter)

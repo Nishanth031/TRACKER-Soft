@@ -213,3 +213,13 @@ CI not run: no GitHub auth. Nothing pushed.
 - Lead end-to-end run, 15 s, real webcam through the worker, `Session` and `SessionController`: 162 frames (about 11 fps), 127 with a face, median absolute yaw 13 degrees; the state held FOCUSED throughout, which matches a person at the desk; the source was inactive after stop. Only counts were printed and nothing was saved.
 - Gates: ruff, format (228 files), mypy on Windows and Linux (90 files), pytest 1070 passed and 4 skipped, security 43 passed, bundle scan and size gate PASS.
 - Not verified: a full session in the visible exe window; AWAY and DISTRACTED transitions on the real camera (the person stayed at the desk during the runs).
+
+## Windows wiring: activity, saved settings, tiers in the worker (2026-12-02)
+
+- Owner asked to finish Windows first and set Linux aside (Linux CI still runs).
+- The UI passes an `ActivityMonitor` (real Windows window and idle watchers, distracting-apps list, titles never requested) to each session; failures show one line. Settings are saved to `settings.toml` in the data dir and applied to new sessions; the tier choice goes to the worker spec. Tested with fakes and a temp dir only.
+- The worker runs `TierController`, paces frames to the tier, follows `phone_every` and the phone model, lowers its priority and reports the tier as a status.
+- EcoQoS is not requested and OpenCV threads are capped at 2; measured table in ADR 0007 (Eco 15.1 percent, Balanced 32.7, High 93.6 of one core on the real webcam, down from 50.5, 189.7 and 229.7).
+- A hard kill of the measuring parent left no worker running 6 s later (parent-death watch with the real camera).
+- Gates: ruff, format (236 files), mypy on Windows and Linux (94 files), pytest 1123 passed and 4 skipped, security 43 passed, size gate PASS.
+- Not verified: Auto mode on the real camera, energy and battery, the real Windows watchers inside the running app.

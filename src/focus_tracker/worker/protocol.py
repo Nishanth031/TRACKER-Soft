@@ -45,6 +45,9 @@ StatusKind = Literal["ready", "stopped", "error", "security"]
 STATUS_CODES: Final[frozenset[str]] = frozenset(
     {
         "ok",
+        "tier_eco",
+        "tier_balanced",
+        "tier_high",
         "released",
         "release_failed",
         "camera_open_failed",
