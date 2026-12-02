@@ -28,6 +28,15 @@ _TITLE_CHARS: Final = 512
 _TICK_MASK: Final = 0xFFFFFFFF
 
 
+def _last_error() -> int:
+    """The calling thread's saved Win32 error. Looked up per call: it exists only on Windows."""
+    return int(getattr(ctypes, "get_last_error", lambda: 0)())
+
+
+def _clear_last_error() -> None:
+    getattr(ctypes, "set_last_error", lambda _value: 0)(0)
+
+
 def idle_milliseconds(now_tick64: int, last_input_tick32: int) -> int:
     """Milliseconds since the last input, correct across the 32-bit tick wraparound.
 
@@ -97,15 +106,13 @@ class Win32Api:
         pid = ctypes.c_uint32(0)
         thread_id = self._user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if not thread_id or pid.value == 0:
-            raise WindowQueryError(
-                f"GetWindowThreadProcessId failed (error {ctypes.get_last_error()})"
-            )
+            raise WindowQueryError(f"GetWindowThreadProcessId failed (error {_last_error()})")
         return int(pid.value)
 
     def process_image_path(self, pid: int) -> str:
         handle = self._kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
         if not handle:
-            code = ctypes.get_last_error()
+            code = _last_error()
             if code == _ERROR_ACCESS_DENIED:
                 raise ProcessAccessError("OpenProcess was denied access")
             raise WindowQueryError(f"OpenProcess failed (error {code})")
@@ -114,9 +121,7 @@ class Win32Api:
             size = ctypes.c_uint32(_MAX_PATH_CHARS)
             ok = self._kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size))
             if not ok:
-                raise WindowQueryError(
-                    f"QueryFullProcessImageNameW failed (error {ctypes.get_last_error()})"
-                )
+                raise WindowQueryError(f"QueryFullProcessImageNameW failed (error {_last_error()})")
             return buffer.value
         finally:
             self._kernel32.CloseHandle(handle)
@@ -125,16 +130,16 @@ class Win32Api:
         buffer = ctypes.create_unicode_buffer(_TITLE_CHARS)
         # A zero return is also what an empty title gives, so only a nonzero last error
         # marks a failure; the error must be cleared first or a stale one would match.
-        ctypes.set_last_error(0)
+        _clear_last_error()
         copied = self._user32.GetWindowTextW(hwnd, buffer, _TITLE_CHARS)
-        if copied == 0 and (code := ctypes.get_last_error()) != 0:
+        if copied == 0 and (code := _last_error()) != 0:
             raise WindowQueryError(f"GetWindowTextW failed (error {code})")
         return buffer.value
 
     def last_input_tick(self) -> int:
         info = _LastInputInfo(ctypes.sizeof(_LastInputInfo), 0)
         if not self._user32.GetLastInputInfo(ctypes.byref(info)):
-            raise IdleQueryError(f"GetLastInputInfo failed (error {ctypes.get_last_error()})")
+            raise IdleQueryError(f"GetLastInputInfo failed (error {_last_error()})")
         return int(info.dwTime)
 
     def tick_count64(self) -> int:

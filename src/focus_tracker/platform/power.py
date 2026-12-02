@@ -16,7 +16,7 @@ import sys
 import time
 from collections.abc import Callable
 from ctypes import wintypes
-from typing import Final, Protocol
+from typing import Any, Final, Protocol
 
 from focus_tracker.core.tiers import BatteryState
 
@@ -174,7 +174,8 @@ class WindowsPower:
             ctypes.POINTER(_ProcessMemoryCounters),
             wintypes.DWORD,
         )
-        self._k32 = k32
+        # Any: these ctypes calls only exist on Windows, so mypy cannot type them on Linux.
+        self._k32: Any = k32
 
     def priority_class(self) -> int:
         return int(self._k32.GetPriorityClass(self._k32.GetCurrentProcess()))
