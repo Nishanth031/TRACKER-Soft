@@ -7,7 +7,7 @@
 | 0.1.x | Yes |
 | anything else | No |
 
-No published 0.1.x build exists yet. The release workflow (`.github/workflows/release.yml`) has not been run, and the repository has no GitHub remote yet (`docs/PROGRESS.md`).
+The published build is `v0.1.0` (Windows zip), produced by `.github/workflows/release.yml` (`docs/PROGRESS.md`).
 
 ## Reporting a vulnerability
 

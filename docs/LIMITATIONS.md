@@ -27,7 +27,7 @@ The detectors and the state machine use fixed rules and fixed defaults. Calibrat
 - Settings are held in memory only and are not saved between runs (`docs/adr/0008-ui.md`).
 - CPU on the bench machine (Windows 11, i7-12650HX, `docs/PROGRESS.md`, M5). Eco is 16.6 percent of one core and Balanced is 55.2 percent. The research budget is 8 to 12 percent. High with YOLOX-S reaches 20.0 fps against a 30 fps target, at 138.1 percent CPU. Battery behaviour has not been measured.
 - Not exercised: Linux, X11, Wayland, the POSIX worker paths (parent death and AF_UNIX), high-DPI displays, a real display session and real tray balloons.
-- CI has never run. There is no GitHub remote (`docs/PROGRESS.md`). The release workflow has not run either.
+- The `v0.1.0` release zip built by GitHub has not been downloaded and run; only the local build was smoke-tested, offscreen (`docs/PROGRESS.md`). No Linux build or installer is published.
 - Evaluation is pending real clips. No accuracy, recall or false-alert numbers have been produced, and the thresholds are untuned.
 - The packaged exe cannot read video files. The build drops the OpenCV FFmpeg plugin, and `eval` and `bench` on video files are developer commands run from a source checkout (`docs/adr/0009-packaging.md`).
 

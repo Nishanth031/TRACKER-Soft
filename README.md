@@ -124,7 +124,7 @@ Pending. No real clips have been recorded, so no accuracy, recall or false-alert
 - No evaluation on real footage; thresholds are guesses.
 - Not verified: a real display session, tray balloons, high DPI.
 - Not exercised: Linux and X11 on a real machine, Wayland, POSIX parent-death and AF_UNIX paths, battery behaviour.
-- CI on Windows and Ubuntu, the release workflow, checksums and SBOM publication have not run: there is no GitHub remote yet.
+- The `v0.1.0` release zip built by GitHub has not been downloaded and run; only the local build was smoke-tested, offscreen. No Linux build or installer is published.
 - No screenshots or demo clip are committed.
 - The YOLOX-Nano hash is trust on first fetch (ADR 0004). The face mesh ONNX comes from a single third-party upload; our own regeneration from Google's published model has byte-identical weights (tensor names differ).
 - PySide6 is used under its LGPL-3.0 option; see `THIRD_PARTY_NOTICES.md`.

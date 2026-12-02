@@ -195,3 +195,11 @@ Reviewer found 6 important and 3 minor issues, nothing blocking. Fixed: a failed
 | bundle: `scan_bundle.py` and `size_gate.py --bundle` | PASS, PASS (233.9 MiB, 117 files) |
 
 CI not run: no GitHub auth. Nothing pushed.
+
+## GitHub CI and the v0.1.0 release (2026-12-02)
+
+- Pushed to github.com/Nishanth031/TRACKER-Soft. Before the first push, the Claude co-author trailer was removed from every commit message at the owner's request; all commits are authored by the owner.
+- First CI run on 3b4f916 (run 46879850576): 9 of 10 jobs passed (tests, security, size, lint, audit on Ubuntu and Windows). `typecheck` failed: mypy on Ubuntu could not see the Windows-only ctypes calls in `platform/power.py` and `platform/windows.py` (15 errors, reproduced locally with `mypy --platform linux`).
+- Fix 3a7981c: look up `ctypes.get_last_error` and `set_last_error` per call and annotate the kernel32 handle as `Any`. mypy passes for Linux and Windows locally. CI on 3a7981c: success.
+- Tagged `v0.1.0` on 3a7981c. Release workflow run 46880696502: success. Published assets: `FocusTracker-windows.zip` (91.1 MB), `sbom.cdx.json`, `SHA256SUMS`, `SHA256SUMS-release.txt`.
+- Not verified: the zip built by GitHub has not been downloaded and run. No Linux AppImage or installer.

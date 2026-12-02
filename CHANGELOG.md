@@ -4,7 +4,7 @@ All notable changes are recorded here. The format follows Keep a Changelog.
 
 ## [0.1.0]
 
-First version number. Not released: CI and the release workflow have not run.
+First release, tagged `v0.1.0` on 3a7981c after CI passed on GitHub. The release workflow published `FocusTracker-windows.zip`, an SBOM and checksums.
 
 ### Added
 - Core logic: state machine, condition evaluator, nudge policy, TOML config, replay.
