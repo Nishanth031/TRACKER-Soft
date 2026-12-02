@@ -1,0 +1,92 @@
+# Focus Tracker default thresholds.
+#
+# These are starting values chosen from the research report, not measured
+# results. They are to be retuned from the M8 evaluation. A user file may
+# override any key; unknown keys are rejected so a typo cannot silently
+# disable a threshold.
+
+[thresholds]
+# Minimum face-detector confidence for "a face is present" (0..1). Below this the
+# user counts as absent, which avoids flicker from marginal detections.
+face_min_conf = 0.6
+# Seconds a raw condition must hold before it shows as PENDING (drifting). Short
+# enough to feel responsive, long enough to ignore a glance (0..60 s).
+drift_onset_s = 1.5
+# Seconds a condition must stay false before it clears. Stops flicker from bouncing
+# states (0..60 s).
+clear_s = 2.0
+# Seconds without a SignalFrame before camera reasons are ignored. A stalled
+# worker must never cause a nudge (0.1..60 s).
+stale_after_s = 3.0
+# Seconds of continuous absence before AWAY is confirmed (1..600 s).
+absent_s = 5.0
+# Seconds of continuous gaze or head turn away before it is confirmed (1..600 s).
+looking_away_s = 6.0
+# Seconds of continuous head-down before it is confirmed; long because reading and
+# writing look down legitimately (1..600 s).
+looking_down_s = 20.0
+# Seconds on a distracting app before it is confirmed (1..600 s).
+app_s = 10.0
+# Head yaw deviation from the calibrated neutral that counts as looking away
+# (1..90 degrees).
+yaw_margin_deg = 25.0
+# Head pitch drop below the calibrated neutral that counts as looking down
+# (1..90 degrees).
+pitch_margin_deg = 20.0
+# Absolute horizontal iris offset that counts as looking away (0..1, fraction of
+# the eye opening).
+iris_off_x = 0.6
+# A phone is confirmed when at least phone_k of the last phone_n phone-model
+# frames contain a qualifying box (1 <= k <= n <= 32). 2 of 3 rejects one-off
+# false positives.
+phone_k = 2
+phone_n = 3
+# Minimum detector confidence for a phone box to count (0..1).
+phone_min_conf = 0.45
+# Minimum box area as a fraction of the frame (0..1). 0.004 is 0.4 percent, which
+# drops far-away specks.
+phone_min_area = 0.004
+# Eyes count as closed when EAR is below this fraction of the user's open-eye
+# baseline (0.1..1).
+ear_closed_ratio = 0.6
+# PERCLOS window length (1..3600 s) and the minimum data needed before judging
+# drowsiness (0..3600 s, at most the window).
+perclos_window_s = 60.0
+perclos_min_data_s = 30.0
+# Fraction of the window with closed eyes that signals drowsiness (0..1). 0.30 is
+# a commonly used PERCLOS alert level.
+perclos_drowsy = 0.30
+# Seconds of no input that, together with a missing face, confirm AWAY even when
+# the camera has gone stale (0..86400 s).
+idle_away_s = 120.0
+
+[uncalibrated]
+# Until the user calibrates, margins are wider (1..90 degrees) and hold durations
+# are multiplied by duration_scale (1..10) to compensate for not knowing the
+# user's neutral pose.
+yaw_margin_deg = 30.0
+pitch_margin_deg = 25.0
+duration_scale = 1.5
+
+[policy]
+# Minimum seconds between two nudges for the same reason (0..86400 s). Prevents
+# nagging.
+cooldown_s = 120.0
+# Minimum seconds between any two nudges (0..86400 s).
+min_gap_s = 30.0
+# Continuous DISTRACTED time before the nudge escalates to a notification
+# (0..86400 s).
+notify_after_s = 60.0
+# Continuous DISTRACTED time before the nudge escalates to a prompt
+# (0..86400 s, greater than notify_after_s).
+prompt_after_s = 300.0
+# Whether the prompt level is allowed at all.
+prompt_enabled = true
+# Cooldown for the one-off break suggestion on drowsiness (0..86400 s). Long, so
+# it stays a suggestion and never a nag.
+drowsy_cooldown_s = 600.0
+
+[quiet_hours]
+# Local-time windows with no nudges, as "HH:MM-HH:MM". A window may wrap midnight,
+# for example ["22:00-07:00"].
+windows = []
