@@ -1,3 +1,3 @@
 """Focus Tracker: local-only study focus nudges from webcam and foreground app."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
