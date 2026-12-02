@@ -1,6 +1,6 @@
 [project]
 name = "focus-tracker"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local-only desktop app that uses the webcam and foreground app to nudge a student back to study."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

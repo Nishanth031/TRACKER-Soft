@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows Keep a Changelog.
 
+## 0.1.1
+
+- The app now uses the webcam by default (`--camera-index` picks another device). In 0.1.0 the camera never opened.
+- The packaged exe starts its worker as `FocusTracker.exe --worker`, with the network tripwire installed before any heavy import.
+- mypy now passes on Linux for the Windows-only platform code.
+
 ## [0.1.0]
 
 First release, tagged `v0.1.0` on 3a7981c after CI passed on GitHub. The release workflow published `FocusTracker-windows.zip`, an SBOM and checksums.
