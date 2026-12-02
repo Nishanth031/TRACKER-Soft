@@ -25,9 +25,18 @@ from focus_tracker.core.config import Config, default_config
 from focus_tracker.core.replay import Session
 from focus_tracker.core.signals import SignalFrame
 from focus_tracker.platform.interfaces import Notifier
-from focus_tracker.storage import ExportFormat, Repository, write_export
+from focus_tracker.storage import ExportFormat, Repository, paths, write_export
+from focus_tracker.storage.calibration_store import load_calibration
+from focus_tracker.storage.errors import StorageError
+from focus_tracker.ui import text
 from focus_tracker.ui.controller import SessionController
-from focus_tracker.ui.screens import HistoryPage, SettingsPage, SettingsValues, Tier
+from focus_tracker.ui.screens import (
+    CalibrationWizard,
+    HistoryPage,
+    SettingsPage,
+    SettingsValues,
+    Tier,
+)
 from focus_tracker.ui.source import FrameSource, HandleLike, WorkerSource
 from focus_tracker.ui.theme import apply_theme
 from focus_tracker.ui.tokens import PALETTES, ThemeName
@@ -99,6 +108,15 @@ def _initial_settings(config: Config) -> SettingsValues:
     )
 
 
+def _load_calibration(data_dir: str) -> tuple[Calibration, str | None]:
+    """The saved calibration, or the uncalibrated default plus a one-line notice."""
+    try:
+        saved = load_calibration(data_dir)
+    except StorageError:
+        return Calibration.uncalibrated(), text.CALIBRATION_LOAD_FAILED
+    return (saved if saved is not None else Calibration.uncalibrated()), None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the desktop app until its window closes. Returns a process exit code."""
     try:
@@ -118,24 +136,38 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     config = default_config()
     clock = MonotonicClock()
-    repo = Repository.open(args.data_dir)
-
-    def make_session() -> Session:
-        return Session(config, Calibration.uncalibrated(), clock, SystemWallClock())
-
-    def make_controller(notifier: Notifier) -> SessionController:
-        return SessionController(make_session, repo, source, notifier, clock)
-
-    def export(path: str) -> None:
-        fmt = ExportFormat.CSV if path.lower().endswith(".csv") else ExportFormat.JSON
-        write_export(repo.snapshot(), fmt, path)
-
-    history = HistoryPage(lambda: repo.snapshot().sessions)
-    settings = SettingsPage(_initial_settings(config), export, repo.delete_all)
-    window = MainWindow(make_controller, palette, history, settings)
-    window.show()
+    data_dir = paths.ensure_data_dir(paths.resolve_data_dir(args.data_dir))
+    repo = Repository.open(data_dir)
     try:
-        return app.exec()
+        loaded, notice = _load_calibration(data_dir)
+        current = [loaded]
+
+        def make_session() -> Session:
+            return Session(config, current[0], clock, SystemWallClock())
+
+        def make_controller(notifier: Notifier) -> SessionController:
+            return SessionController(make_session, repo, source, notifier, clock)
+
+        def export(path: str) -> None:
+            fmt = ExportFormat.CSV if path.lower().endswith(".csv") else ExportFormat.JSON
+            write_export(repo.snapshot(), fmt, path)
+
+        def adopt(fresh: object) -> None:
+            if isinstance(fresh, Calibration):
+                current[0] = fresh
+
+        history = HistoryPage(lambda: repo.snapshot().sessions)
+        settings = SettingsPage(_initial_settings(config), export, repo.delete_all)
+        window = MainWindow(make_controller, palette, history, settings)
+        try:
+            wizard = CalibrationWizard(source, clock, data_dir)
+            wizard.saved.connect(adopt)
+            window.mount_calibration(wizard)
+            if notice is not None:
+                window.show_banner(notice)
+            window.show()
+            return app.exec()
+        finally:
+            window.controller.stop()
     finally:
-        window.controller.stop()
         repo.close()

@@ -56,6 +56,19 @@ CAMERA_FAILED: Final = (
 NO_HISTORY: Final = "No sessions yet."
 CALIBRATION_PENDING: Final = "Calibration is not available yet. Until then, wider margins are used."
 
+CALIBRATION_INTRO: Final = (
+    "Three short steps, about 25 seconds in all. The camera is on only while you calibrate, "
+    "and nothing is recorded or saved except a few numbers about your head position."
+)
+CALIBRATION_CAMERA_LOST: Final = (
+    "The camera stopped during this step. Close other apps using it, then try again."
+)
+CALIBRATION_SAVE_FAILED: Final = "The calibration could not be saved. Check the disk and try again."
+CALIBRATION_DONE: Final = "Calibration saved. Your focus checks now use your own head position."
+CALIBRATION_LOAD_FAILED: Final = (
+    "Your saved calibration could not be read, so wider margins are used until you calibrate again."
+)
+
 
 def minutes(seconds: float) -> str:
     m = max(1, round(seconds / 60))

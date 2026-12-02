@@ -29,15 +29,6 @@ from focus_tracker.ui.screens.layout import button, label, page_layout
 from focus_tracker.ui.source import FrameSource
 from focus_tracker.ui.tokens import DURATIONS, SPACE
 
-INTRO: Final = (
-    "Three short steps, about 25 seconds in all. The camera is on only while you calibrate, "
-    "and nothing is recorded or saved except a few numbers about your head position."
-)
-CAMERA_LOST: Final = (
-    "The camera stopped during this step. Close other apps using it, then try again."
-)
-SAVE_FAILED: Final = "The calibration could not be saved. Check the disk and try again."
-DONE: Final = "Calibration saved. Your focus checks now use your own head position."
 _PROGRESS_STEPS: Final = 100
 
 
@@ -71,7 +62,7 @@ class CalibrationWizard(QWidget):
         column = page_layout(self)
         column.setContentsMargins(0, 0, 0, 0)
         self.step = label("", "muted")
-        self.prompt = label(INTRO)
+        self.prompt = label(text.CALIBRATION_INTRO)
         self.message = label("")
         self.progress = QProgressBar()
         self.progress.setRange(0, _PROGRESS_STEPS)
@@ -135,7 +126,7 @@ class CalibrationWizard(QWidget):
         for frame in self._source.poll():
             self._recorder.add(frame)
         if self._source.failed:
-            self._fail(CAMERA_LOST)
+            self._fail(text.CALIBRATION_CAMERA_LOST)
             return
         phase = self._recorder.phase
         if phase is not None:
@@ -169,7 +160,7 @@ class CalibrationWizard(QWidget):
             save_calibration(self._data_dir, calibration)
         except StorageError:
             self._pending = calibration
-            self._show(_Mode.FAILED, SAVE_FAILED)
+            self._show(_Mode.FAILED, text.CALIBRATION_SAVE_FAILED)
             return
         self._pending = None
         self._show(_Mode.DONE)
@@ -183,7 +174,7 @@ class CalibrationWizard(QWidget):
     def _show(self, mode: _Mode, message: str = "") -> None:
         self._mode = mode
         phase = self._recorder.phase
-        self.message.setText(DONE if mode is _Mode.DONE else message)
+        self.message.setText(text.CALIBRATION_DONE if mode is _Mode.DONE else message)
         self.message.setVisible(bool(self.message.text()))
         in_steps = mode in (_Mode.RUNNING, _Mode.FAILED) and phase is not None
         self.step.setVisible(in_steps)
@@ -193,7 +184,7 @@ class CalibrationWizard(QWidget):
             self.step.setText(f"Step {number} of {len(PHASE_ORDER)}")
             self.prompt.setText(PHASE_PROMPTS[phase])
         elif mode is _Mode.IDLE:
-            self.prompt.setText(INTRO)
+            self.prompt.setText(text.CALIBRATION_INTRO)
         self.prompt.setVisible(mode is not _Mode.DONE)
         self.start_button.setVisible(mode is _Mode.IDLE)
         self.retry_button.setVisible(mode is _Mode.FAILED)

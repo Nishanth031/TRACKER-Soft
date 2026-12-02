@@ -150,6 +150,8 @@ class MainWindow(QMainWindow):
         self.banner.setVisible(False)
         self._stop_calibration()
         self.controller.start(plan)
+        if not self.controller.running:
+            return
         self.show_page(self.session_page)
         self.session_page.stop_button.setFocus()
         self.timer.start()

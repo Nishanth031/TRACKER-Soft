@@ -7,6 +7,7 @@ display, a GPU or a tray.
 from __future__ import annotations
 
 import os
+import time
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
@@ -27,6 +28,7 @@ from focus_tracker.ui.controller import SessionController
 from focus_tracker.ui.screens import HistoryPage, SettingsPage, SettingsValues, Tier
 from focus_tracker.ui.tokens import LIGHT
 from focus_tracker.ui.window import MainWindow
+from focus_tracker.worker.protocol import WorkerStatus
 
 
 @pytest.fixture(scope="session")
@@ -78,6 +80,35 @@ class FakeSource:
             return []
         self._seq += 1
         return [frame(self.clock.now(), self.face, self._seq, self.yaw)]
+
+
+class FakeCameraHandle:
+    """Stands in for WorkerHandle; ``stop`` is where the worker releases the camera.
+
+    ``frames`` blocks for ``timeout_s`` like the real handle, then yields what the
+    test queued: a status, an exception to raise, or nothing.
+    """
+
+    def __init__(self, status: WorkerStatus | None = None, raises: Exception | None = None) -> None:
+        self.released = False
+        self._status = status
+        self._raises = raises
+
+    def start(self) -> None:
+        return None
+
+    def stop(self) -> bool:
+        self.released = True
+        return True
+
+    def frames(self, timeout_s: float | None = None) -> Iterator[object]:
+        time.sleep(timeout_s or 0.0)
+        if self._raises is not None:
+            raise self._raises
+        if self._status is not None:
+            yield self._status
+        else:
+            yield frame(0.0, True)
 
 
 class RecordingSink:

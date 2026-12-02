@@ -97,14 +97,24 @@ class SessionController:
         return self._clock.now() - self._tally.started_at
 
     def start(self, plan: SessionPlan) -> None:
+        """Begin a session, or tell the user why the camera could not start.
+
+        The source starts first so a failure leaves the controller idle instead of
+        showing a running session with no camera behind it.
+        """
         if self._session is not None:
             raise RuntimeError("a session is already running")
+        try:
+            self._source.start()
+        except Exception:  # a worker can fail to start for many reasons; all mean no camera
+            self._source.stop()
+            self._notifier.notify(text.APP_NAME, text.CAMERA_FAILED)
+            return
         self._session = self._make_session()
         self._plan = plan
         now = self._clock.now()
         self._tally = _Tally(started_at=now)
         self._last_t = now
-        self._source.start()
         self._feed(Command(CommandKind.SET_READING_MODE, enabled=plan.reading))
         self._feed(Command(CommandKind.START))
         self.on_change()

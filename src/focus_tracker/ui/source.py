@@ -7,15 +7,16 @@ a fake and the live app plugs in ``WorkerSource``, which wraps anything with the
 
 from __future__ import annotations
 
-import queue
 import threading
+from collections import deque
 from collections.abc import Callable, Iterator
 from typing import Final, Protocol
 
 from focus_tracker.core.signals import SignalFrame
 
-_READ_SLICE_S: Final = 0.2
+_READ_SLICE_S: Final = 0.1
 _JOIN_S: Final = 1.0
+_MAX_QUEUED: Final = 256
 
 
 class FrameSource(Protocol):
@@ -46,9 +47,12 @@ class WorkerSource:
     """Runs a worker handle's blocking reader on a thread and queues its frames.
 
     A fresh handle is made on every ``start`` because a stopped worker process
-    cannot be restarted, and pause must release the camera. The reader thread is
-    joined before ``stop`` is called on the handle, so the two never read the
-    pipe at the same time.
+    cannot be restarted, and pause must release the camera. ``stop`` releases the
+    handle first, so the camera is freed even if the reader is slow to notice;
+    the reader only blocks for one short read slice at a time, so it exits within
+    about that long. Each run has its own halt flag, so a reader that outlives its
+    run can never mark a later run as failed. Queued frames are bounded (oldest
+    dropped) and cleared on every start and stop so nothing leaks between runs.
     """
 
     def __init__(self, make_handle: Callable[[], HandleLike]) -> None:
@@ -56,7 +60,7 @@ class WorkerSource:
         self._handle: HandleLike | None = None
         self._thread: threading.Thread | None = None
         self._halt = threading.Event()
-        self._queue: queue.SimpleQueue[SignalFrame] = queue.SimpleQueue()
+        self._queue: deque[SignalFrame] = deque(maxlen=_MAX_QUEUED)
         self._failed = False
 
     @property
@@ -71,37 +75,46 @@ class WorkerSource:
         if self._handle is not None:
             return
         self._failed = False
-        self._halt.clear()
+        self._queue.clear()
         handle = self._make_handle()
         handle.start()
         self._handle = handle
-        self._thread = threading.Thread(target=self._read, args=(handle,), daemon=True)
+        self._halt = halt = threading.Event()
+        self._thread = threading.Thread(target=self._read, args=(handle, halt), daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         handle, thread = self._handle, self._thread
         self._handle = self._thread = None
         self._halt.set()
-        if thread is not None:
-            thread.join(_JOIN_S)
-        if handle is not None:
-            handle.stop()
+        try:
+            if handle is not None:
+                handle.stop()
+        finally:
+            if thread is not None:
+                thread.join(_JOIN_S)
+            self._queue.clear()
 
     def poll(self) -> list[SignalFrame]:
         out: list[SignalFrame] = []
         while True:
             try:
-                out.append(self._queue.get_nowait())
-            except queue.Empty:
+                out.append(self._queue.popleft())
+            except IndexError:
                 return out
 
-    def _read(self, handle: HandleLike) -> None:
-        while not self._halt.is_set():
-            for message in handle.frames(timeout_s=_READ_SLICE_S):
-                if isinstance(message, SignalFrame):
-                    self._queue.put(message)
-                elif getattr(message, "kind", None) in ("error", "security", "stopped"):
-                    self._failed = not self._halt.is_set()
-                    return
-                if self._halt.is_set():
-                    return
+    def _read(self, handle: HandleLike, halt: threading.Event) -> None:
+        try:
+            while not halt.is_set():
+                for message in handle.frames(timeout_s=_READ_SLICE_S):
+                    if isinstance(message, SignalFrame):
+                        self._queue.append(message)
+                    elif getattr(message, "kind", None) in ("error", "security", "stopped"):
+                        return
+                    if halt.is_set():
+                        return
+        except Exception:
+            return
+        finally:
+            if not halt.is_set():
+                self._failed = True

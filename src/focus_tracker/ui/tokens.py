@@ -126,7 +126,9 @@ REQUIRED_RATIO: Final[dict[Use, float]] = {Use.TEXT: 4.5, Use.LARGE_TEXT: 3.0, U
 
 
 def colour_pairs(p: Palette) -> list[tuple[str, str, str, Use]]:
-    """Every foreground and background combination the stylesheet draws.
+    """Token pairs checked directly, chiefly the status colours the stylesheet never draws.
+
+    The stylesheet's own pairs come from ``theme.style_pairs``.
 
     Returned as (name, foreground, background, use) so a contrast failure names the pair.
     """

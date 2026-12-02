@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from focus_tracker.ui.theme import build_stylesheet
+from focus_tracker.ui.theme import build_stylesheet, style_pairs
 from focus_tracker.ui.tokens import (
     PALETTES,
     RADII,
@@ -25,10 +25,19 @@ UI_DIR = Path(__file__).resolve().parents[2] / "src" / "focus_tracker" / "ui"
 def test_every_foreground_background_pair_meets_wcag_aa(theme: ThemeName) -> None:
     failures = [
         f"{name}: {contrast_ratio(fg, bg):.2f} < {REQUIRED_RATIO[use]}"
-        for name, fg, bg, use in colour_pairs(PALETTES[theme])
+        for name, fg, bg, use in [*colour_pairs(PALETTES[theme]), *style_pairs(PALETTES[theme])]
         if contrast_ratio(fg, bg) < REQUIRED_RATIO[use]
     ]
     assert failures == []
+
+
+@pytest.mark.parametrize("theme", list(ThemeName))
+def test_checked_pairs_come_from_the_rules_that_are_rendered(theme: ThemeName) -> None:
+    palette = PALETTES[theme]
+    qss = build_stylesheet(palette)
+    selectors = {name.removesuffix(" border") for name, *_ in style_pairs(palette)}
+    assert selectors
+    assert all(selector in qss for selector in selectors)
 
 
 def test_contrast_ratio_matches_the_wcag_reference_values() -> None:

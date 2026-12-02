@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 
 import pytest
 
 from focus_tracker.core.model import EventKind, Reason, State
+from focus_tracker.ui import text
 from focus_tracker.ui.controller import SessionPlan
 from focus_tracker.ui.source import WorkerSource
 from focus_tracker.ui.window import MainWindow
-from tests.ui.conftest import Rig, frame
+from tests.ui.conftest import FakeCameraHandle, Rig
 
 PLAN = SessionPlan(goal="Chapter 3", duration_s=3600.0, reading=False)
 
@@ -100,23 +101,6 @@ def test_closing_the_window_stops_the_source(
     assert not window.controller.running
 
 
-class FakeCameraHandle:
-    """Stands in for WorkerHandle; ``stop`` is where the worker releases the camera."""
-
-    def __init__(self) -> None:
-        self.released = False
-
-    def start(self) -> None:
-        return None
-
-    def stop(self) -> bool:
-        self.released = True
-        return True
-
-    def frames(self, timeout_s: float | None = None) -> Iterator[object]:
-        yield frame(0.0, True)
-
-
 def test_closing_the_window_releases_a_worker_backed_camera(
     make_window: Callable[..., MainWindow], rig: Rig
 ) -> None:
@@ -134,3 +118,16 @@ def test_closing_the_window_releases_a_worker_backed_camera(
     window.close()
     assert [h.released for h in handles] == [True]
     assert not window.controller.camera_active
+
+
+def test_a_source_that_cannot_start_leaves_the_controller_idle_and_says_so(rig: Rig) -> None:
+    def refuse() -> None:
+        raise OSError("camera busy")
+
+    rig.source.start = refuse  # type: ignore[method-assign]
+    controller = rig.controller()
+    controller.start(PLAN)
+    assert not controller.running
+    assert controller.state is State.IDLE
+    assert [m for _, m in rig.notifier.messages] == [text.CAMERA_FAILED]
+    assert rig.source.stops >= 1
