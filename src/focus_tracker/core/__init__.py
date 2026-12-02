@@ -34,6 +34,7 @@ from focus_tracker.core.signals import (
     SignalFrame,
     StageTiming,
 )
+from focus_tracker.core.sink import EventSink
 from focus_tracker.core.state_machine import FocusStateMachine
 
 __all__ = [
@@ -50,6 +51,7 @@ __all__ = [
     "ConfigError",
     "Event",
     "EventKind",
+    "EventSink",
     "FakeClock",
     "FocusStateMachine",
     "Level",

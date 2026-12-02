@@ -67,3 +67,33 @@ Open items:
 - Thresholds are untuned initial guesses until evaluation clips exist. Retune from the M8 evaluation.
 - The test `test_idle_only_before_start_or_after_stop` was close to vacuous. The lead made it strict, and it then found that stopping emits the move to Idle before SESSION_ENDED; the test now requires exactly that order.
 - Not exercised: camera input, real OS activity signals, real-hardware runs, CI on Windows and Ubuntu.
+
+## M2 Storage and CLI
+
+Status: gates passed locally on Windows 11 (2026-12-02). CI not run. An independent review found nothing blocking. Its 3 important and 6 minor findings were fixed, each with a test.
+
+What changed: SQLite storage (WAL, numbered migrations, parameterised SQL only), an `EventSink` protocol, JSON and CSV export, delete-all with checkpoint and VACUUM, local rotating logs with an allowlist redaction filter, and the CLI commands `export` and `reset`. `run`, `bench` and `verify` exit 2 with "not implemented yet".
+
+| Gate | Result | Detail |
+|---|---|---|
+| ruff check / format | pass | 104 files formatted |
+| mypy | pass | no issues in 34 source files |
+| pytest, HYPOTHESIS_PROFILE=ci | pass | 535 passed, 2 skipped (symlinks; POSIX permission bits) |
+| coverage | pass | package 98% branch; storage 95.9% (`--cov-fail-under=90`) |
+| size gate | pass | |
+
+CLI smoke on an empty scratch data dir: `export` exits 1 with "No data recorded yet; nothing to export.", `reset --yes` says "Nothing to delete.", and no data dir is created.
+
+Review fixes:
+- Log redaction is now an allowlist, and short titles such as "Inbox" are redacted.
+- `reset` deletes corrupt, locked or newer-schema databases by their known file names.
+- `cli` and `__main__` no longer import `pathlib` (purity test extended to them).
+- Exports use an exclusive temp file and never overwrite without `--force`.
+- JSON export rejects non-finite numbers.
+- `export` and `reset` create nothing on a clean machine.
+- Windows UNC and driveless data dirs are rejected.
+- Row counts and snapshots read inside one transaction.
+
+Decisions: storage uses `os.path` because `pathlib` imports `urllib.parse` on Python 3.12, and it uses its own rotating handler because `logging.handlers` imports `socket` and `pickle` (both checked on this interpreter). A read-only export leaves empty `-wal` and `-shm` files beside the database, because SQLite needs them to read a WAL database.
+
+Open items: the POSIX permission test was not exercised on this host. The stop-gate hook now decodes subprocess output as UTF-8 (it crashed on cp1252 output before).

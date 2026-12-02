@@ -63,6 +63,8 @@ def run_gates(
                 cwd=repo,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=min(GATE_TIMEOUT, remaining),
                 check=False,
             )
