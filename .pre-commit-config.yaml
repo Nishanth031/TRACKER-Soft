@@ -1,0 +1,24 @@
+# Local hooks only: no remote hook repositories are ever fetched.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff check
+        entry: uv run --no-sync ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format --check
+        entry: uv run --no-sync ruff format --check
+        language: system
+        types: [python]
+      - id: check-binaries
+        name: check binaries and media
+        entry: uv run --no-sync python scripts/check_binaries.py
+        language: system
+      - id: uv-lock-check
+        name: uv lock --check
+        entry: uv lock --check
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|uv\.lock)$

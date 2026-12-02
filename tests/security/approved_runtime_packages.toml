@@ -1,0 +1,49 @@
+# Approved by docs/adr/0002-dependency-bans-and-allowlist.md.
+# Changing this file requires updating that ADR in the same change.
+# Names are PEP 503 normalised. DirectML is deferred and intentionally absent.
+
+[approved]
+direct = ["pyside6-essentials", "onnxruntime", "numpy", "opencv-python-headless"]
+transitive = ["shiboken6", "flatbuffers", "packaging", "protobuf"]
+
+[forbidden]
+names = [
+  "mediapipe", "ultralytics", "torch", "torchvision", "torchaudio", "tensorflow",
+  "tensorflow-cpu", "tensorflow-intel", "tflite-runtime", "onnxruntime-gpu",
+  "onnxruntime-directml", "opencv-python", "opencv-contrib-python", "pyside6",
+  "pyside6-addons", "requests", "sentry-sdk", "posthog", "mixpanel",
+  "segment-analytics-python",
+]
+prefixes = ["nvidia-", "cuda-"]
+
+[details.pyside6-essentials]
+reason = "Qt for Python UI toolkit (Essentials only, no Addons)"
+licence = "LGPL-3.0-only, used under the LGPL via dynamic linking"
+
+[details.shiboken6]
+reason = "Binding runtime required by PySide6-Essentials"
+licence = "LGPL-3.0-only, used under the LGPL via dynamic linking"
+
+[details.onnxruntime]
+reason = "CPU inference engine for the bundled ONNX models"
+licence = "MIT"
+
+[details.flatbuffers]
+reason = "Serialisation library required by onnxruntime"
+licence = "Apache-2.0"
+
+[details.protobuf]
+reason = "ONNX model format parsing required by onnxruntime"
+licence = "BSD-3-Clause"
+
+[details.packaging]
+reason = "Version and marker parsing required by onnxruntime"
+licence = "Apache-2.0 OR BSD-2-Clause"
+
+[details.numpy]
+reason = "Array maths for frames and landmarks"
+licence = "BSD-3-Clause and bundled components"
+
+[details.opencv-python-headless]
+reason = "Frame capture and image processing without GUI or Qt conflicts"
+licence = "Apache-2.0"
