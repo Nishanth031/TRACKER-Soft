@@ -97,3 +97,58 @@ Review fixes:
 Decisions: storage uses `os.path` because `pathlib` imports `urllib.parse` on Python 3.12, and it uses its own rotating handler because `logging.handlers` imports `socket` and `pickle` (both checked on this interpreter). A read-only export leaves empty `-wal` and `-shm` files beside the database, because SQLite needs them to read a WAL database.
 
 Open items: the POSIX permission test was not exercised on this host. The stop-gate hook now decodes subprocess output as UTF-8 (it crashed on cp1252 output before).
+## Gate run for M3 to M7 (2026-12-02, lead, Windows 11, i7-12650HX)
+
+| Gate | Result |
+|---|---|
+| `ruff check .` | All checks passed |
+| `ruff format --check .` | 213 files already formatted |
+| `mypy` | no issues in 84 source files |
+| `pytest -q --cov --cov-branch` (HYPOTHESIS_PROFILE=ci) | 1008 passed, 4 skipped (platform-specific), total coverage 91% |
+| `pytest -q -m security tests/security` | 43 passed (implementer run) |
+| `scripts/verify_models.py` | 3 models OK, yolox_s fetched and verified (optional) |
+| `scripts/size_gate.py` | PASS |
+
+CI not run: no GitHub auth.
+
+## M3 Models, vision, worker
+
+- Models pinned in `models/manifest.toml`: YuNet 2023mar, YOLOX-Nano, 478-point face mesh (sha256 d16e5a55...31e3e9). The face mesh weights are byte-identical to our own regeneration from Google's `.task` (docs/research/M3-facemesh-regen.md).
+- Landmark parity test passes against a TF 2.22.0 reference that the owner ran by hand (tests/fixtures/face/PROVENANCE.md).
+- The worker is a `python -I -m focus_tracker.worker` subprocess with length-prefixed JSON over its pipes. The tripwire is installed before numpy, cv2 or onnxruntime load. Measured worker import set: 280 modules, with no multiprocessing, subprocess, urllib, http, ssl, email, asyncio or pathlib.
+- Reviewer pass done. Findings fixed: tripwire gaps (sendto, sendmsg, gethostby*, getnameinfo, `_socket`), the worker staying alive after a parent kill (now under 5 s, tested with a real hard kill), crash status and stderr, stale provenance, a stronger persistence probe.
+- Not exercised: the POSIX parent-death and AF_UNIX paths. `ndarray.tofile` cannot be wrapped; the probe covers it through `open`, the audit hook and directory listings.
+
+## M4 Platform adapters
+
+- Windows ctypes window and idle watchers, notifier, classifier, X11 adapter (no new dependency), Wayland reported as unavailable, fakes.
+- Real Windows sample on this machine: the foreground app was read (`claude.exe`) and idle time read 152 s.
+- Not measured: the DSHOW vs MSMF camera comparison (no live camera source exists yet). X11 and Linux not exercised on a real OS.
+
+## M5 Tiers and bench
+
+- `core/tiers.py` (Eco 5 fps, Balanced 12, High 30; hysteresis and battery caps), `platform/power.py` (priority, EcoQoS, battery, CPU meter; Windows calls tested for real), `focus-tracker bench`, ADR 0007.
+- The first bench showed ONNX Runtime spin-wait using about 2 cores at 5 fps. `create_session` now sets `session.intra_op.allow_spinning=0`.
+- Bench after that change (lead run, 10 s per tier, real models, synthetic face fixture, 2 ORT threads; CPU is percent of one core; latencies p50/p95 ms):
+
+| Tier | Phone model | fps | CPU % | RSS MB | detect | landmarks | pose | phone |
+|---|---|---|---|---|---|---|---|---|
+| eco | yolox_nano | 5.0/5 | 16.6 | 148 | 9.4/9.9 | 11.0/12.7 | 0.6/0.7 | 12.5/14.0 |
+| balanced | yolox_nano | 12.0/12 | 55.2 | 153 | 9.8/10.8 | 11.9/14.3 | 0.7/0.9 | 12.5/13.8 |
+| high | yolox_s | 20.0/30 | 138.1 | 266 | 8.6/9.9 | 6.5/10.7 | 0.5/0.7 | 122.8/128.5 |
+
+- Eco is cheaper than High. Eco and Balanced are above the report's 8 to 12% budget, and High with YOLOX-S reaches 20 fps, not 30, on this CPU. RSS is cumulative across tiers in one run.
+- Not done: the tier controller is not yet wired into the worker. Battery behaviour not measured.
+
+## M6 UI shell
+
+- PySide6 screens (start, in session, summary, history, settings, calibration slot), light and dark tokens, tray only when available with an in-window banner fallback, ADR 0008.
+- Tests: every screen launches offscreen, a full fake session flow, WCAG AA contrast on every token pair, closing the window calls `stop()` on the source and the worker handle, no network modules loaded.
+- Not done: settings are held in memory only; no live camera source exists, so without `--source-spec` the app shows "Camera off". Not verified: a real display, tray balloons, high DPI.
+- Reviewer pass: pending.
+
+## M7 Calibration and summary (core half)
+
+- `core/calibrate.py` (three phases, robust median, per-phase failure reasons), `core/summary.py`, `storage/calibration_store.py` (atomic JSON, strict validation).
+- `tests/integration/test_full_session.py`: a scripted 72 s session through the real core and storage gives the expected summary, and calibration offsets change the outcome.
+- Calibration thresholds are starting values, not measurements. Not done: the calibration UI screen.
