@@ -22,7 +22,7 @@ def _spawned(mode: str, **spec: str | int | float) -> WorkerHandle:
 
 
 def test_the_default_command_is_an_isolated_interpreter_running_the_worker_module() -> None:
-    assert (sys.executable, "-I", "-m", "focus_tracker.worker") == WORKER_COMMAND
+    assert (sys.executable, "-I", "-B", "-m", "focus_tracker.worker") == WORKER_COMMAND
 
 
 def test_the_frozen_command_is_the_executable_with_the_worker_flag(

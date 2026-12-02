@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows Keep a Changelog.
 - Time in apps on the distracting list now counts against focus (Windows foreground-app and idle watchers; window titles are never read).
 - Settings are saved to `settings.toml` in the data folder and apply to the next session.
 - The worker follows the chosen tier (Auto, Eco, Balanced, High) and runs at below-normal priority.
+- The worker never writes bytecode (`.pyc`) files; on a fresh checkout it used to, which the no-persistence test caught.
 - Lower CPU: OpenCV is capped at two threads and EcoQoS is not requested. On the development laptop's webcam Eco fell from 50.5 to 15.1 percent of one core and Balanced from 189.7 to 32.7.
 
 ## 0.1.1

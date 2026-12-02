@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Final, NoReturn, Protocol
 
@@ -151,8 +152,11 @@ def main(
 
     The pipeline is built before the camera is opened so a failed model check
     never switches the camera on. Power calls happen here, in the worker process,
-    after the tripwire and before any model or camera work.
+    after the tripwire and before any model or camera work. Bytecode caching is
+    switched off first: the lazy imports below would otherwise write ``.pyc`` files
+    on a fresh checkout, and the worker writes nothing to disk.
     """
+    sys.dont_write_bytecode = True
     try:
         from focus_tracker.platform.power import get_power
         from focus_tracker.vision.models import ModelIntegrityError

@@ -29,7 +29,7 @@ STOP_TIMEOUT_S: Final = 2.0
 WORKER_COMMAND: Final[tuple[str, ...]] = (
     (sys.executable, "--worker")
     if getattr(sys, "frozen", False)
-    else (sys.executable, "-I", "-m", "focus_tracker.worker")
+    else (sys.executable, "-I", "-B", "-m", "focus_tracker.worker")
 )
 _KILL_TIMEOUT_S: Final = 1.0
 _POLL_S: Final = 0.05
