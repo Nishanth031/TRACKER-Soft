@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from focus_tracker import __version__
-from focus_tracker.cli import EXIT_ERROR, EXIT_OK, NOT_IMPLEMENTED_EXIT, STUB_SUBCOMMANDS, main
+from focus_tracker.cli import EXIT_ERROR, EXIT_OK, main
 from focus_tracker.core.model import Event, EventKind, Level, Reason, State
 from focus_tracker.core.signals import AppCategory
 from focus_tracker.storage import DB_FILENAME, ENV_OVERRIDE, LOG_FILENAME, Repository
@@ -72,15 +72,33 @@ def test_missing_subcommand_exits_nonzero() -> None:
     assert exc.value.code != 0
 
 
-@pytest.mark.parametrize("name", STUB_SUBCOMMANDS)
-def test_stub_subcommands_exit_2_without_touching_storage(
-    name: str, data_dir: Path, capsys: pytest.CaptureFixture[str]
+def test_run_passes_its_remaining_options_to_the_desktop_app(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert main([name]) == NOT_IMPLEMENTED_EXIT == 2
-    captured = capsys.readouterr()
-    assert "not implemented yet" in captured.err
-    assert captured.out == ""
+    import focus_tracker.ui.app as app
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(app, "main", lambda argv: seen.append(list(argv)) or 7)
+    assert main(["run", "--theme", "dark"]) == 7
+    assert seen == [["--theme", "dark"]]
+
+
+def test_bench_runs_the_chosen_tier_for_the_given_seconds(
+    monkeypatch: pytest.MonkeyPatch, data_dir: Path
+) -> None:
+    import focus_tracker.bench as bench
+    from focus_tracker.core.tiers import Tier
+
+    calls: list[tuple[str, float, object]] = []
+    monkeypatch.setattr(bench, "run_bench", lambda m, s, t: calls.append((m, s, t)) or [])
+    assert main(["bench", "--models-dir", "m", "--seconds", "2", "--tier", "eco"]) == EXIT_OK
+    assert calls == [("m", 2.0, Tier.ECO)]
     assert not data_dir.exists()
+
+
+def test_bench_rejects_a_non_positive_duration(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["bench", "--seconds", "0"]) == EXIT_ERROR
+    assert "--seconds" in capsys.readouterr().err
 
 
 def test_export_json_writes_parsable_file_without_titles(

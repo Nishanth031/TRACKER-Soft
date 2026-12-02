@@ -1,8 +1,9 @@
 """Command line entry point.
 
+``run`` starts the desktop app and ``bench`` measures each tier. Both import Qt,
+numpy and onnxruntime lazily inside their branch, so the other verbs stay light.
 ``export`` and ``reset`` work on the local database. ``verify`` hashes the model
-files against the manifest. ``run`` and ``bench`` stay stubs that exit 2 without
-opening storage, so a stub can never create the data directory or touch personal data.
+files against the manifest.
 
 ``os.path`` is used instead of ``pathlib`` because ``pathlib`` loads ``urllib``
 on CPython 3.12 and this module must stay free of networking-adjacent imports.
@@ -28,25 +29,28 @@ from focus_tracker.storage import (
 )
 from focus_tracker.vision.models import ModelIntegrityError, load_verified_bytes, read_manifest
 
-STUB_SUBCOMMANDS = ("run", "bench")
-SUBCOMMANDS = (*STUB_SUBCOMMANDS, "verify", "export", "reset")
+SUBCOMMANDS = ("run", "bench", "verify", "export", "reset")
 DEFAULT_MODELS_DIR = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "models")
 )
 EXIT_OK = 0
 EXIT_ERROR = 1
-NOT_IMPLEMENTED_EXIT = 2
+EXIT_USAGE = 2
 
 _DB_SIDE_SUFFIXES = ("", "-wal", "-shm", "-journal")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser: stubs for unbuilt verbs, real export and reset."""
+    """Build the argument parser for every verb."""
     parser = argparse.ArgumentParser(prog="focus-tracker", description=__doc__)
     parser.add_argument("--version", action="version", version=f"focus-tracker {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in STUB_SUBCOMMANDS:
-        sub.add_parser(name, help=f"{name} (not implemented yet)")
+    run = sub.add_parser("run", help="start the desktop app", add_help=False)
+    run.add_argument("app_args", nargs=argparse.REMAINDER, help="options passed to the app")
+    bench = sub.add_parser("bench", help="measure CPU, memory and latency for each tier")
+    bench.add_argument("--models-dir", default=DEFAULT_MODELS_DIR, help="folder with the manifest")
+    bench.add_argument("--seconds", type=float, default=10.0, help="seconds per tier")
+    bench.add_argument("--tier", choices=("eco", "balanced", "high"), help="run one tier only")
     verify = sub.add_parser("verify", help="check model files against models/manifest.toml")
     verify.add_argument("--models-dir", default=DEFAULT_MODELS_DIR, help="folder with the manifest")
     export = sub.add_parser("export", help="write stored session data to a file")
@@ -74,6 +78,25 @@ def _detach(handler: logging.Handler) -> None:
 def _db_files(data_dir: str) -> list[str]:
     """The database and its sidecar files, by their known names only."""
     return [os.path.join(data_dir, DB_FILENAME + suffix) for suffix in _DB_SIDE_SUFFIXES]
+
+
+def _run(app_args: Sequence[str]) -> int:
+    from focus_tracker.ui.app import main as app_main
+
+    return app_main(app_args)
+
+
+def _bench(models_dir: str, seconds: float, tier: str | None) -> int:
+    if not seconds > 0:
+        return _fail("bench", "--seconds must be greater than 0")
+    from focus_tracker.bench import run_bench
+    from focus_tracker.core.tiers import Tier
+
+    try:
+        run_bench(models_dir, seconds, Tier.parse(tier) if tier else None)
+    except ModelIntegrityError as exc:
+        return _fail("bench", str(exc))
+    return EXIT_OK
 
 
 def _verify(models_dir: str) -> int:
@@ -169,11 +192,16 @@ def _reset(confirmed: bool) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the chosen subcommand and map storage failures to a one-line exit 1."""
-    args = build_parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["run"]:
+        # argparse.REMAINDER drops leading options in a subparser, so ``run`` hands off first.
+        return _run(raw[1:])
+    args = build_parser().parse_args(raw)
     command: str = args.command
-    if command in STUB_SUBCOMMANDS:
-        print(f"focus-tracker {command}: not implemented yet", file=sys.stderr)
-        return NOT_IMPLEMENTED_EXIT
+    if command == "run":
+        return _run(args.app_args)
+    if command == "bench":
+        return _bench(args.models_dir, args.seconds, args.tier)
     try:
         if command == "verify":
             return _verify(args.models_dir)
