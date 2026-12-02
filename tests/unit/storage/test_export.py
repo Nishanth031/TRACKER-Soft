@@ -1,5 +1,3 @@
-# ruff: noqa: PTH103, PTH110, PTH118, PTH208
-
 from __future__ import annotations
 
 import csv

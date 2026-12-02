@@ -5,8 +5,6 @@ which this package must not load. The rotating handler here is the small part
 of it the app needs.
 """
 
-# ruff: noqa: PTH100, PTH105, PTH107, PTH110, PTH118, PTH202, PTH208
-
 from __future__ import annotations
 
 import logging

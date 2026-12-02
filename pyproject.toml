@@ -45,7 +45,11 @@ src = ["src", "tests", "scripts", ".claude/hooks"]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PTH", "N"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# pathlib imports urllib.parse on Python 3.12, and these packages must not load urllib
+# (see the purity and no-network tests), so os.path is used there on purpose.
+"src/focus_tracker/{core,storage,vision,worker,platform}/**" = ["PTH"]
+"src/focus_tracker/{cli,__main__}.py" = ["PTH"]
+"tests/**" = ["S101", "PTH"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -56,6 +60,11 @@ files = ["src/focus_tracker", "scripts", ".claude/hooks"]
 # Qt bindings expose partly untyped calls; strictness is relaxed for the UI layer only.
 module = "focus_tracker.ui.*"
 disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+# onnxruntime ships no type stubs or py.typed marker; its calls are wrapped in typed functions in vision/models.py.
+module = ["onnxruntime", "onnxruntime.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

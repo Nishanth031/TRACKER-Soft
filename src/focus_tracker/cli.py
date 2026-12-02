@@ -1,14 +1,12 @@
 """Command line entry point.
 
-``export`` and ``reset`` work on the local database. ``run``, ``bench`` and
-``verify`` stay stubs that exit 2 without opening storage, so a stub can never
-create the data directory or touch personal data.
+``export`` and ``reset`` work on the local database. ``verify`` hashes the model
+files against the manifest. ``run`` and ``bench`` stay stubs that exit 2 without
+opening storage, so a stub can never create the data directory or touch personal data.
 
 ``os.path`` is used instead of ``pathlib`` because ``pathlib`` loads ``urllib``
 on CPython 3.12 and this module must stay free of networking-adjacent imports.
 """
-
-# ruff: noqa: PTH107, PTH113, PTH118, PTH119
 
 import argparse
 import logging
@@ -28,9 +26,13 @@ from focus_tracker.storage import (
     resolve_data_dir,
     write_export,
 )
+from focus_tracker.vision.models import ModelIntegrityError, load_verified_bytes, read_manifest
 
-STUB_SUBCOMMANDS = ("run", "bench", "verify")
-SUBCOMMANDS = (*STUB_SUBCOMMANDS, "export", "reset")
+STUB_SUBCOMMANDS = ("run", "bench")
+SUBCOMMANDS = (*STUB_SUBCOMMANDS, "verify", "export", "reset")
+DEFAULT_MODELS_DIR = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "models")
+)
 EXIT_OK = 0
 EXIT_ERROR = 1
 NOT_IMPLEMENTED_EXIT = 2
@@ -45,6 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in STUB_SUBCOMMANDS:
         sub.add_parser(name, help=f"{name} (not implemented yet)")
+    verify = sub.add_parser("verify", help="check model files against models/manifest.toml")
+    verify.add_argument("--models-dir", default=DEFAULT_MODELS_DIR, help="folder with the manifest")
     export = sub.add_parser("export", help="write stored session data to a file")
     export.add_argument(
         "--format", required=True, choices=[f.value for f in ExportFormat], help="output format"
@@ -70,6 +74,26 @@ def _detach(handler: logging.Handler) -> None:
 def _db_files(data_dir: str) -> list[str]:
     """The database and its sidecar files, by their known names only."""
     return [os.path.join(data_dir, DB_FILENAME + suffix) for suffix in _DB_SIDE_SUFFIXES]
+
+
+def _verify(models_dir: str) -> int:
+    """Hash each present model; pending or tampered fails, an unfetched optional one is skipped."""
+    try:
+        specs = read_manifest(models_dir)
+    except ModelIntegrityError as exc:
+        return _fail("verify", str(exc))
+    checked = 0
+    for name, spec in specs.items():
+        if spec.optional and not os.path.exists(os.path.join(models_dir, spec.file)):
+            print(f"focus-tracker verify: {name} not fetched, optional", file=sys.stderr)
+            continue
+        try:
+            load_verified_bytes(name, models_dir)
+        except ModelIntegrityError as exc:
+            return _fail("verify", str(exc))
+        checked += 1
+    print(f"focus-tracker verify: {checked} models OK", file=sys.stderr)
+    return EXIT_OK
 
 
 def _export(fmt: str, out: str, force: bool) -> int:
@@ -151,6 +175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"focus-tracker {command}: not implemented yet", file=sys.stderr)
         return NOT_IMPLEMENTED_EXIT
     try:
+        if command == "verify":
+            return _verify(args.models_dir)
         if command == "export":
             return _export(args.format, args.out, args.force)
         return _reset(args.yes)

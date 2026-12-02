@@ -4,8 +4,6 @@ Only aggregates and transitions are stored. Window titles have a table so the
 schema stays stable, but nothing is written to it unless the caller opts in.
 """
 
-# ruff: noqa: PTH118
-
 from __future__ import annotations
 
 import logging

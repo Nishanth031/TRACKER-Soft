@@ -5,8 +5,6 @@ only when asked. The file is written to a temporary name and renamed so a crash
 never leaves a half-written export where the user expects a good one.
 """
 
-# ruff: noqa: PTH100, PTH105, PTH107, PTH110, PTH118, PTH120
-
 from __future__ import annotations
 
 import contextlib

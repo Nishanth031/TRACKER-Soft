@@ -1,7 +1,5 @@
 """Fixtures that keep every storage test inside pytest's temp directory."""
 
-# ruff: noqa: PTH118
-
 from __future__ import annotations
 
 import os

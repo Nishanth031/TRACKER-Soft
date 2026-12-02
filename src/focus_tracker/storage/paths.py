@@ -5,8 +5,6 @@ on CPython 3.12, and this package is hosted by the process that arms the network
 tripwire, so it must not pull networking-adjacent modules.
 """
 
-# ruff: noqa: PTH100, PTH103, PTH111, PTH117, PTH118
-
 from __future__ import annotations
 
 import ntpath

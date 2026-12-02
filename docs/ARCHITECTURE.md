@@ -4,6 +4,8 @@
 
 ## Process model
 
+The UI process starts one vision worker (`worker/handle.py`) as a separate isolated interpreter, `python -I -m focus_tracker.worker`. The worker (`worker/__main__.py`, `worker/child.py`) owns the camera and the models, installs the socket tripwire first, exits if the parent dies or stops reading, and sends only validated `SignalFrame` and `WorkerStatus` messages as capped strict JSON in length-prefixed frames over its stdout (`worker/pipe.py`, `worker/protocol.py`). Frames never leave the worker. Details and the import measurement are in ADR 0005.
+
 ## Data flow
 
 ## Module map

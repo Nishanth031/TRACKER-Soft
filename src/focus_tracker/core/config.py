@@ -218,8 +218,8 @@ def _defaults_text() -> str:
     imports ``pathlib`` and with it ``urllib``, which the purity test forbids in
     core. Wheels install the file on disk, so a plain path is sufficient.
     """
-    path = os.path.join(os.path.dirname(__file__), _DEFAULTS_SOURCE)  # noqa: PTH118, PTH120
-    with open(path, encoding="utf-8") as handle:  # noqa: PTH123
+    path = os.path.join(os.path.dirname(__file__), _DEFAULTS_SOURCE)
+    with open(path, encoding="utf-8") as handle:
         return handle.read()
 
 

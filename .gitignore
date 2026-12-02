@@ -16,3 +16,4 @@ eval_data/
 .claude/hooks/.state/
 .claude/settings.local.json
 recordings/
+models/yolox_s.onnx

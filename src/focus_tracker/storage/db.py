@@ -6,8 +6,6 @@ statements; in autocommit mode it does not commit a surrounding transaction, so
 a failing migration rolls back whole, DDL included.
 """
 
-# ruff: noqa: PTH100
-
 from __future__ import annotations
 
 import logging

@@ -1,5 +1,3 @@
-# ruff: noqa: PTH110, PTH118
-
 from __future__ import annotations
 
 import os
