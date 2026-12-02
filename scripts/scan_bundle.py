@@ -1,7 +1,8 @@
 """Scan a built bundle for network or telemetry code and write SHA256SUMS.
 
-Why: the app promises no network access. The scan fails the release if the bundle
-contains a Qt networking library, a banned framework, or a known telemetry marker,
+Why: the app promises no network access and ships only allowlisted packages. The scan
+fails the release if the bundle contains a package outside the allowlist, a Qt
+networking library, a banned framework, a TLS library, or a known telemetry marker,
 instead of trusting that the excludes in the spec worked. Stdlib only.
 """
 
@@ -28,6 +29,16 @@ TELEMETRY_MARKERS = (
     b"posthog.com",
     b"crashlytics",
 )
+# Top-level folders allowed inside the onedir ``_internal`` directory: the runtime
+# allowlist (tests/security/approved_runtime_packages.toml), the app and its models.
+ALLOWED_PACKAGE_DIRS = frozenset(
+    {"cv2", "focus_tracker", "models", "numpy", "numpy.libs", "onnxruntime", "PySide6", "shiboken6"}
+)
+ALLOWED_DIST_INFO = re.compile(
+    r"^(numpy|onnxruntime|opencv_python_headless|pyside6_essentials|shiboken6)-[^/]+\.dist-info$",
+    re.IGNORECASE,
+)
+BANNED_TOP_FILE = re.compile(r"^(_ssl\.|libssl|_asyncio\.|_overlapped\.)", re.IGNORECASE)
 SKIP_SUFFIXES = frozenset({".onnx", ".pyd", ".dll", ".so"})
 MAX_SCAN_BYTES = 64 * 1024 * 1024
 
@@ -37,13 +48,28 @@ def files_in(bundle: Path) -> list[Path]:
     return sorted(p for p in bundle.rglob("*") if p.is_file() and not p.is_symlink())
 
 
+def package_findings(bundle: Path) -> list[str]:
+    """One finding per top-level entry under ``_internal`` that is not allowed."""
+    internal = bundle / "_internal"
+    if not internal.is_dir():
+        return []
+    findings: list[str] = []
+    for entry in sorted(internal.iterdir()):
+        if entry.is_dir():
+            if entry.name not in ALLOWED_PACKAGE_DIRS and not ALLOWED_DIST_INFO.match(entry.name):
+                findings.append(f"package outside the runtime allowlist: _internal/{entry.name}")
+        elif BANNED_TOP_FILE.match(entry.name):
+            findings.append(f"network or TLS library: _internal/{entry.name}")
+    return findings
+
+
 def scan(bundle: Path) -> list[str]:
-    """Return one finding per banned file name or telemetry marker.
+    """Return one finding per disallowed package, banned file name or telemetry marker.
 
     Native libraries and models are checked by name only: scanning binary blobs for
     URLs would flag every vendored licence string and teach people to ignore the scan.
     """
-    findings: list[str] = []
+    findings = package_findings(bundle)
     for path in files_in(bundle):
         rel = path.relative_to(bundle).as_posix()
         if BANNED_NAME.search(rel):

@@ -93,3 +93,17 @@ def test_sbom_lists_only_the_runtime_closure() -> None:
     names = [c["name"] for c in doc["components"]]
     assert names == ["foo-bar", "leaf", "numpy"]
     assert doc["components"][2]["purl"] == "pkg:pypi/numpy@2.5.5"
+
+
+def test_scan_flags_any_package_outside_the_runtime_allowlist(tmp_path: Path) -> None:
+    internal = tmp_path / "_internal"
+    for name in ("numpy", "PySide6", "yaml", "charset_normalizer"):
+        (internal / name).mkdir(parents=True)
+    (internal / "numpy-2.5.5.dist-info").mkdir()
+    (internal / "_ssl.pyd").write_bytes(b"x")
+    (internal / "_socket.pyd").write_bytes(b"x")
+    findings = scan.scan(tmp_path)
+    assert any("_internal/yaml" in f for f in findings)
+    assert any("_internal/charset_normalizer" in f for f in findings)
+    assert any("_ssl.pyd" in f for f in findings)
+    assert not any(n in f for f in findings for n in ("numpy", "PySide6", "_socket"))

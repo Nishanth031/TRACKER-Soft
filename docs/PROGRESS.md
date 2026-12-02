@@ -151,4 +151,47 @@ CI not run: no GitHub auth.
 
 - `core/calibrate.py` (three phases, robust median, per-phase failure reasons), `core/summary.py`, `storage/calibration_store.py` (atomic JSON, strict validation).
 - `tests/integration/test_full_session.py`: a scripted 72 s session through the real core and storage gives the expected summary, and calibration offsets change the outcome.
-- Calibration thresholds are starting values, not measurements. Not done: the calibration UI screen.
+- Calibration thresholds are starting values, not measurements.
+- Calibration wizard screen (b239f32) and app wiring (357e115): the saved calibration loads at startup; a load failure shows one line and continues uncalibrated. Offscreen tests with a fake source and clock only.
+
+## M6 review fixes (357e115)
+
+Reviewer found 6 important and 3 minor issues, nothing blocking. Fixed: a failed source start left the UI stuck in "running"; reader-thread exceptions were silent; the camera handle could be stopped while the reader was mid-read (the handle is now stopped first, then the reader joined); the frame queue was unbounded and leaked frames into the next run (now bounded at 256 and drained); the contrast test now derives its pairs from the stylesheet rules; the repository always closes. Lead check: the pipe channel guards its inbox with one condition, so an overlapping read during stop cannot corrupt it. Not tested: `app.main` itself (blocks in `exec()`).
+
+## M8 Evaluation harness (70de73e)
+
+- `focus-tracker eval <labels.toml> [--predictions ...]` prints per-state precision, recall, F1, a confusion matrix, onset latency and false nudges per hour (docs/EVALUATION.md).
+- Only a synthetic scripted fixture is included. Real results are pending recorded clips; none are published.
+
+## M9 Packaging (05ebf7a)
+
+- PyInstaller 6.22.3 onedir, dev-only build tool (GPL-2.0-or-later with the bootloader exception; ADR 0002, 0009). OpenCV's FFmpeg plugin is pruned, so the packaged exe cannot read video files.
+- Lead rebuild after the UI fixes: `scripts/build_exe.py` completed; bundle 236.6 MiB, 124 files; `size_gate.py --bundle` PASS; `scan_bundle.py` PASS (wrote dist/SHA256SUMS).
+- Lead smoke test of `dist/FocusTracker/FocusTracker.exe` with `QT_QPA_PLATFORM=offscreen` and a temp `--data-dir`: alive after 8 s, 54 MB working set, empty stderr, created only the SQLite database files. No camera or worker ran (no `--source-spec`), and a visible window was not checked.
+- Final review (M9) found `yaml` and `charset_normalizer` (outside the runtime allowlist) and the TLS libraries in the bundle; the name-only scan had missed them. Fixed: spec excludes, and `scan_bundle.py` now fails on any `_internal` package outside the allowlist and on TLS or asyncio binaries (tested). The new scan failed the old bundle on those four entries. Lead rebuild: 233.9 MiB, 117 files, scan PASS, size gate PASS, exe alive after 8 s offscreen with empty stderr.
+- Known gap: the frozen exe cannot launch the worker (`sys.executable -I -m ...` points at the app). Irrelevant until a live camera source exists; recorded in README and LIMITATIONS.
+- The review did not finish: camera release per path, tripwire ordering and ADR text were not re-reviewed at M9 (they were covered by the M3 review and the security suite, 43 passed).
+- Not done: Linux AppImage, installer; the release workflow has never run on GitHub.
+
+## M10 Docs and 0.1.0
+
+- README, CHANGELOG, generated THIRD_PARTY_NOTICES (`scripts/gen_notices.py --check` in tests), issue templates, version 0.1.0.
+- Not verified: the README steps from a clean clone; CI on GitHub (no auth).
+
+## Final gate run for 0.1.0 (2026-12-02, lead, Windows 11, i7-12650HX)
+
+| Gate | Result |
+|---|---|
+| `uv sync --locked` | ok |
+| `ruff check .` | All checks passed |
+| `ruff format --check .` | 227 files already formatted |
+| `mypy` | no issues in 89 source files |
+| `pytest -q --cov --cov-branch` (HYPOTHESIS_PROFILE=ci, offscreen) | 1053 passed, 4 skipped, total coverage 91% |
+| `pytest -q -m security tests/security` | 43 passed |
+| `scripts/verify_models.py` | 3 models OK, yolox_s verified (optional) |
+| `scripts/size_gate.py` (repo) | PASS |
+| `scripts/gen_notices.py --check` | exit 0 |
+| `pip-audit` | no known vulnerabilities (the local package itself is not on PyPI) |
+| bundle: `scan_bundle.py` and `size_gate.py --bundle` | PASS, PASS (233.9 MiB, 117 files) |
+
+CI not run: no GitHub auth. Nothing pushed.

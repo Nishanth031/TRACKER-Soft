@@ -42,6 +42,19 @@ EXCLUDES = [
     "tensorflow",
     "ultralytics",
     "cv2.gapi",
+    # Not on the runtime allowlist; PyInstaller found them through optional imports
+    # in the dev environment (final review, M9).
+    "yaml",
+    "_yaml",
+    "charset_normalizer",
+    "requests",
+    "urllib3",
+    "idna",
+    "certifi",
+    # TLS is never needed at runtime; asyncio is what pulled it in.
+    "ssl",
+    "_ssl",
+    "asyncio",
 ]
 
 a = Analysis(
