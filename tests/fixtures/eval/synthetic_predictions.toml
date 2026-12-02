@@ -1,0 +1,21 @@
+[[transition]]
+t = 0
+state = "focused"
+
+[[transition]]
+t = 70
+state = "distracted"
+
+[[transition]]
+t = 105
+state = "focused"
+
+[[transition]]
+t = 200
+state = "away"
+
+[[nudge]]
+t = 75
+
+[[nudge]]
+t = 130

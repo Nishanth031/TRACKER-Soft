@@ -29,7 +29,7 @@ from focus_tracker.storage import (
 )
 from focus_tracker.vision.models import ModelIntegrityError, load_verified_bytes, read_manifest
 
-SUBCOMMANDS = ("run", "bench", "verify", "export", "reset")
+SUBCOMMANDS = ("run", "bench", "eval", "verify", "export", "reset")
 DEFAULT_MODELS_DIR = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "models")
 )
@@ -51,6 +51,9 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--models-dir", default=DEFAULT_MODELS_DIR, help="folder with the manifest")
     bench.add_argument("--seconds", type=float, default=10.0, help="seconds per tier")
     bench.add_argument("--tier", choices=("eco", "balanced", "high"), help="run one tier only")
+    ev = sub.add_parser("eval", help="score the state machine against labelled segments")
+    ev.add_argument("labels", help="labels TOML file (see docs/EVALUATION.md)")
+    ev.add_argument("--predictions", help="recorded predictions TOML instead of a replay")
     verify = sub.add_parser("verify", help="check model files against models/manifest.toml")
     verify.add_argument("--models-dir", default=DEFAULT_MODELS_DIR, help="folder with the manifest")
     export = sub.add_parser("export", help="write stored session data to a file")
@@ -96,6 +99,17 @@ def _bench(models_dir: str, seconds: float, tier: str | None) -> int:
         run_bench(models_dir, seconds, Tier.parse(tier) if tier else None)
     except ModelIntegrityError as exc:
         return _fail("bench", str(exc))
+    return EXIT_OK
+
+
+def _eval(labels: str, predictions: str | None) -> int:
+    from focus_tracker.eval import EvalError, format_markdown, run_eval
+
+    try:
+        report = run_eval(labels, predictions)
+    except EvalError as exc:
+        return _fail("eval", str(exc))
+    print(format_markdown(report))
     return EXIT_OK
 
 
@@ -202,6 +216,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run(args.app_args)
     if command == "bench":
         return _bench(args.models_dir, args.seconds, args.tier)
+    if command == "eval":
+        return _eval(args.labels, args.predictions)
     try:
         if command == "verify":
             return _verify(args.models_dir)

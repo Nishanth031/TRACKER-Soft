@@ -1,0 +1,27 @@
+# Synthetic ground truth. Signal fields drive the core replay; no real footage.
+[[segment]]
+state = "focused"
+start_s = 0
+end_s = 60
+
+[[segment]]
+state = "distracted"
+start_s = 60
+end_s = 100
+yaw = 60.0
+
+[[segment]]
+state = "focused"
+start_s = 100
+end_s = 160
+
+[[segment]]
+state = "away"
+start_s = 160
+end_s = 220
+face = false
+
+[[segment]]
+state = "focused"
+start_s = 220
+end_s = 280

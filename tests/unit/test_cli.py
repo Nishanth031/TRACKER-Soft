@@ -369,3 +369,17 @@ def test_reset_names_files_it_cannot_remove_by_basename_only(
     assert str(data_dir) not in err
     assert len(err.strip().splitlines()) == 1
     assert _leftovers(data_dir) == [DB_FILENAME]
+
+
+def test_eval_prints_a_markdown_table_for_the_synthetic_fixture(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["eval", "tests/fixtures/eval/synthetic_labels.toml"]) == EXIT_OK
+    assert "| focused |" in capsys.readouterr().out
+
+
+def test_eval_reports_a_missing_labels_file_in_one_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["eval", "no-such-labels.toml"]) == EXIT_ERROR
+    assert capsys.readouterr().err.startswith("focus-tracker eval:")
