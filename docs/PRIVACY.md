@@ -1,6 +1,6 @@
 # Privacy
 
-Focus Tracker runs on the user's machine. This page states what the code does and which test checks each claim. Live camera capture is not implemented yet, so the only frame sources today are the synthetic, video-file and blank sources in `README.md`.
+Focus Tracker runs on the user's machine. This page states what the code does and which test checks each claim. Frames come from the webcam (default) or from the synthetic, video-file and blank sources in `README.md`. Camera frames stay in the worker process's memory.
 
 ## What is processed
 

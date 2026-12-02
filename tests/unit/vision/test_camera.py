@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 import cv2
 import numpy as np
 import pytest
 
+import focus_tracker.vision.camera as camera_module
 from focus_tracker.vision.camera import (
+    CameraOpenError,
     CameraReleasedError,
     FakeCameraSource,
+    LiveCameraSource,
     SyntheticSource,
     SynthStep,
     VideoFileSource,
@@ -157,3 +161,140 @@ def test_source_from_spec_builds_each_kind(image_path: str) -> None:
 def test_source_from_spec_rejects_bad_specs(spec: dict[str, str | int | float]) -> None:
     with pytest.raises(ValueError):
         source_from_spec(spec)
+
+
+class _FakeCapture:
+    """Stands in for cv2.VideoCapture: records opens, settings and releases."""
+
+    instances: ClassVar[list[_FakeCapture]] = []
+    openable: ClassVar[set[int]] = set()
+
+    def __init__(self, index: int, api: int) -> None:
+        self.api = api
+        self.opened = api in self.openable
+        self.set_calls: list[tuple[int, float]] = []
+        self.release_calls = 0
+        self.frames_left = 2
+        _FakeCapture.instances.append(self)
+
+    def isOpened(self) -> bool:  # noqa: N802 - mirrors the cv2 method name
+        return self.opened
+
+    def set(self, prop: int, value: float) -> bool:
+        self.set_calls.append((prop, value))
+        return True
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        if self.frames_left == 0:
+            return False, None
+        self.frames_left -= 1
+        return True, np.zeros((480, 640, 3), dtype=np.uint8)
+
+    def release(self) -> None:
+        self.release_calls += 1
+
+
+@pytest.fixture
+def fake_cv(monkeypatch: pytest.MonkeyPatch) -> type[_FakeCapture]:
+    _FakeCapture.instances = []
+    _FakeCapture.openable = set()
+    monkeypatch.setattr(camera_module.cv2, "VideoCapture", _FakeCapture)
+    monkeypatch.setattr(camera_module.sys, "platform", "win32")
+    return _FakeCapture
+
+
+def test_camera_is_not_opened_until_first_use(fake_cv: type[_FakeCapture]) -> None:
+    LiveCameraSource()
+    assert fake_cv.instances == []
+
+
+def test_auto_backend_tries_dshow_then_msmf_then_any_and_keeps_the_first_that_opens(
+    fake_cv: type[_FakeCapture],
+) -> None:
+    fake_cv.openable = {cv2.CAP_MSMF}
+    src = LiveCameraSource()
+    assert src.read() is not None
+    assert [c.api for c in fake_cv.instances] == [cv2.CAP_DSHOW, cv2.CAP_MSMF]
+    assert fake_cv.instances[0].release_calls == 1
+    assert (cv2.CAP_PROP_BUFFERSIZE, 1) in fake_cv.instances[1].set_calls
+    assert (cv2.CAP_PROP_FRAME_WIDTH, 640) in fake_cv.instances[1].set_calls
+    assert (cv2.CAP_PROP_FRAME_HEIGHT, 480) in fake_cv.instances[1].set_calls
+
+
+def test_named_backend_tries_only_that_backend(fake_cv: type[_FakeCapture]) -> None:
+    with pytest.raises(CameraOpenError):
+        LiveCameraSource(backend="dshow").open()
+    assert [c.api for c in fake_cv.instances] == [cv2.CAP_DSHOW]
+
+
+def test_open_fails_when_no_backend_opens_and_leaves_nothing_held(
+    fake_cv: type[_FakeCapture],
+) -> None:
+    with pytest.raises(CameraOpenError):
+        LiveCameraSource().open()
+    assert all(c.release_calls == 1 for c in fake_cv.instances)
+
+
+def test_spec_with_an_unopenable_camera_raises_so_the_worker_reports_open_failure(
+    fake_cv: type[_FakeCapture],
+) -> None:
+    with pytest.raises(CameraOpenError):
+        source_from_spec({"kind": "camera"})
+
+
+def test_spec_opens_the_requested_index_and_returns_a_live_source(
+    fake_cv: type[_FakeCapture],
+) -> None:
+    fake_cv.openable = {cv2.CAP_DSHOW}
+    src = source_from_spec({"kind": "camera", "index": 1, "backend": "auto"})
+    assert isinstance(src, LiveCameraSource)
+    src.release()
+    assert fake_cv.instances[0].release_calls == 1
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"kind": "camera", "index": -1},
+        {"kind": "camera", "index": True},
+        {"kind": "camera", "backend": 3},
+        {"kind": "camera", "backend": "nope"},
+        {"kind": "camera", "width": 0},
+    ],
+)
+def test_bad_camera_specs_are_rejected_before_any_device_is_touched(
+    fake_cv: type[_FakeCapture], spec: dict[str, str | int | float]
+) -> None:
+    with pytest.raises(ValueError):
+        source_from_spec(spec)
+    assert fake_cv.instances == []
+
+
+def test_failed_read_raises_and_release_is_idempotent(fake_cv: type[_FakeCapture]) -> None:
+    fake_cv.openable = {cv2.CAP_DSHOW}
+    src = LiveCameraSource()
+    assert src.read() is not None
+    assert src.read() is not None
+    with pytest.raises(CameraOpenError):
+        src.read()
+    src.release()
+    src.release()
+    assert src.released
+    assert fake_cv.instances[0].release_calls == 1
+    with pytest.raises(CameraReleasedError):
+        src.read()
+
+
+def test_release_before_open_never_opens_the_device(fake_cv: type[_FakeCapture]) -> None:
+    src = LiveCameraSource()
+    src.release()
+    assert fake_cv.instances == []
+    with pytest.raises(CameraReleasedError):
+        src.open()
+
+
+def test_large_frames_are_shrunk(fake_cv: type[_FakeCapture]) -> None:
+    fake_cv.openable = {cv2.CAP_DSHOW}
+    frame = LiveCameraSource(max_side=320).read()
+    assert frame is not None
+    assert max(frame.shape[:2]) == 320

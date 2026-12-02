@@ -38,7 +38,7 @@ uv run focus-tracker run
 uv run focus-tracker run --source-spec '{"kind":"synthetic","image_path":"tests/fixtures/face/face_frame.png"}'
 ```
 
-Live camera capture is not implemented yet. With no `--source-spec` the app starts with "Camera off" and no worker. `--source-spec` takes a JSON object that selects an input for the worker process (`source_from_spec` in `src/focus_tracker/vision/camera.py`):
+With no `--source-spec` the app uses the webcam (`{"kind": "camera", "index": 0, "backend": "auto"}`; `--camera-index` picks another device). The camera opens only when a session starts and is released on pause, stop and exit. On Windows `auto` tries DirectShow, then Media Foundation. `--source-spec` takes a JSON object that selects another input for the worker process (`source_from_spec` in `src/focus_tracker/vision/camera.py`):
 
 | kind | keys | Use |
 |---|---|---|
@@ -82,7 +82,7 @@ What is enforced, and by which test:
 - Closing the window stops the capture source and the worker: a UI test under `tests/ui/`.
 - Only derived events (state changes, nudges, summaries) are stored locally. `export` writes them to a file you choose and `reset --yes` deletes them. See `docs/PRIVACY.md` and `docs/THREAT_MODEL.md`.
 
-These tests check the code paths that exist. They do not cover live camera capture, because that is not implemented, so "the camera is released on stop, exit, crash and pause" has been tested only against fake sources.
+These tests check the code paths that exist. Release on stop, exit, crash and pause is tested against fake sources. With the real webcam on the development laptop, a session opened the camera on start and released it on stop, and the camera reopened afterwards (`docs/PROGRESS.md`).
 
 ## How it works
 
@@ -116,11 +116,11 @@ Pending. No real clips have been recorded, so no accuracy, recall or false-alert
 
 ## Known limitations / not exercised
 
-- Live camera capture is not implemented. The camera backends (DSHOW against MSMF) were not compared.
+- The webcam was tested on one Windows laptop only. The DirectShow and Media Foundation backends were not compared.
 - The tier controller is not wired into the worker.
 - Settings are held in memory only and are not saved between runs.
 - The calibration wizard is tested offscreen with a fake source only; it has not been used with a real camera.
-- The packaged exe cannot start the worker yet: the worker is launched as `sys.executable -I -m focus_tracker.worker`, and in a frozen build `sys.executable` is the app. This matters once a live camera source exists. The exe also cannot read video files.
+- The packaged exe runs the worker as `FocusTracker.exe --worker`; it cannot read video files.
 - No evaluation on real footage; thresholds are guesses.
 - Not verified: a real display session, tray balloons, high DPI.
 - Not exercised: Linux and X11 on a real machine, Wayland, POSIX parent-death and AF_UNIX paths, battery behaviour.
@@ -137,7 +137,7 @@ The decision logic is pure Python with no Qt and no OS calls, driven by injected
 
 Supply chain: four runtime dependencies on an allowlist, a committed lockfile with a release-age cooldown, a pinned hash for every model, and tests that fail if a forbidden package appears. I chose ONNX Runtime and OpenCV over MediaPipe to keep the dependency set small and auditable, and regenerated the face mesh model to check the third-party upload.
 
-Measured: the first bench showed ONNX Runtime spin-waiting used about two cores at 5 fps; disabling spinning fixed that. Eco costs 16.6 percent of a core and High 138 percent. Not measured: accuracy on real footage, battery, live camera behaviour. I would say so before being asked.
+Measured: the first bench showed ONNX Runtime spin-waiting used about two cores at 5 fps; disabling spinning fixed that. Eco costs 16.6 percent of a core and High 138 percent. Not measured: accuracy on real footage, battery. I would say so before being asked.
 
 ## Licence
 

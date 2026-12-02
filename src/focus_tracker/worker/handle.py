@@ -26,7 +26,11 @@ from focus_tracker.worker.pipe import PipeChannel
 from focus_tracker.worker.protocol import MAX_MESSAGE_BYTES, WorkerStatus, decode
 
 STOP_TIMEOUT_S: Final = 2.0
-WORKER_COMMAND: Final[tuple[str, ...]] = (sys.executable, "-I", "-m", "focus_tracker.worker")
+WORKER_COMMAND: Final[tuple[str, ...]] = (
+    (sys.executable, "--worker")
+    if getattr(sys, "frozen", False)
+    else (sys.executable, "-I", "-m", "focus_tracker.worker")
+)
 _KILL_TIMEOUT_S: Final = 1.0
 _POLL_S: Final = 0.05
 _DEAD_GRACE_S: Final = 1.0

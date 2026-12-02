@@ -203,3 +203,13 @@ CI not run: no GitHub auth. Nothing pushed.
 - Fix 3a7981c: look up `ctypes.get_last_error` and `set_last_error` per call and annotate the kernel32 handle as `Any`. mypy passes for Linux and Windows locally. CI on 3a7981c: success.
 - Tagged `v0.1.0` on 3a7981c. Release workflow run 46880696502: success. Published assets: `FocusTracker-windows.zip` (91.1 MB), `sbom.cdx.json`, `SHA256SUMS`, `SHA256SUMS-release.txt`.
 - Not verified: the zip built by GitHub has not been downloaded and run. No Linux AppImage or installer.
+
+## Live webcam and frozen worker (2026-12-02)
+
+- The owner reported that the 0.1.0 app never used the camera. Cause: no webcam source existed, the UI fell back to an idle source, and the frozen exe could not start the worker.
+- Added `kind: camera` (`LiveCameraSource`; Windows tries DSHOW, MSMF, then ANY; buffer 1, 640x480 requested). The UI defaults to it, with `--camera-index`. The frozen exe runs the worker as `FocusTracker.exe --worker`, dispatched in `packaging/entry.py` before any heavy import; `worker/launcher.py` installs the tripwire before importing `child`.
+- Real webcam, source tree, worker only (implementer run): 63 and 58 frames in two 5 s runs (12.4 and 11.3 fps), clean `stopped:released` each time, camera reopened on the second run.
+- Real webcam, frozen `dist/FocusTracker/FocusTracker.exe --worker` (implementer run): 59 and 60 frames in two 5 s runs, clean release both times.
+- Lead end-to-end run, 15 s, real webcam through the worker, `Session` and `SessionController`: 162 frames (about 11 fps), 127 with a face, median absolute yaw 13 degrees; the state held FOCUSED throughout, which matches a person at the desk; the source was inactive after stop. Only counts were printed and nothing was saved.
+- Gates: ruff, format (228 files), mypy on Windows and Linux (90 files), pytest 1070 passed and 4 skipped, security 43 passed, bundle scan and size gate PASS.
+- Not verified: a full session in the visible exe window; AWAY and DISTRACTED transitions on the real camera (the person stayed at the desk during the runs).

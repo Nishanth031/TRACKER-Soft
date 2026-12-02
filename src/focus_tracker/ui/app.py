@@ -2,9 +2,9 @@
 
 Only this module knows about concrete storage and the worker handle. Every other
 UI module receives its collaborators, which is what lets tests swap in fakes.
-Without ``--source-spec`` no worker is started and the camera stays off; the
-session then runs on an idle source, which keeps the shell usable before the
-live camera source lands.
+Without ``--source-spec`` the source is the default webcam behind a ``WorkerSource``.
+Building it opens nothing: the worker, and with it the camera, starts only when a
+session starts and is released on pause and stop.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from focus_tracker.core.calibration import Calibration
 from focus_tracker.core.clock import MonotonicClock, SystemWallClock
 from focus_tracker.core.config import Config, default_config
 from focus_tracker.core.replay import Session
-from focus_tracker.core.signals import SignalFrame
 from focus_tracker.platform.interfaces import Notifier
 from focus_tracker.storage import ExportFormat, Repository, paths, write_export
 from focus_tracker.storage.calibration_store import load_calibration
@@ -47,37 +46,30 @@ EXIT_USAGE: Final = 2
 DEFAULT_APPS: Final = ("discord", "steam", "youtube", "netflix")
 
 
-class IdleSource:
-    """A source with no camera: never active, never yields a frame."""
-
-    active = False
-    failed = False
-
-    def start(self) -> None:
-        return None
-
-    def stop(self) -> None:
-        return None
-
-    def poll(self) -> list[SignalFrame]:
-        return []
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="focus-tracker-ui")
     parser.add_argument("--theme", choices=["system", *ThemeName], default="system")
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--models-dir", default="models")
     parser.add_argument("--source-spec", default=None, help="worker source spec as JSON")
+    parser.add_argument("--camera-index", type=int, default=0, help="webcam index when live")
     return parser
 
 
-def _source(models_dir: str, spec_json: str | None) -> FrameSource:
+def _source(models_dir: str, spec_json: str | None, camera_index: int = 0) -> FrameSource:
     if spec_json is None:
-        return IdleSource()
-    spec = json.loads(spec_json)
-    if not isinstance(spec, dict):
-        raise ValueError("--source-spec must be a JSON object")
+        if camera_index < 0:
+            raise ValueError("--camera-index must not be negative")
+        spec: dict[str, str | int | float] = {
+            "kind": "camera",
+            "index": camera_index,
+            "backend": "auto",
+        }
+    else:
+        loaded = json.loads(spec_json)
+        if not isinstance(loaded, dict):
+            raise ValueError("--source-spec must be a JSON object")
+        spec = loaded
 
     def make_handle() -> HandleLike:
         from focus_tracker.worker.handle import WorkerHandle
@@ -121,7 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the desktop app until its window closes. Returns a process exit code."""
     try:
         args = _parser().parse_args(list(argv) if argv is not None else sys.argv[1:])
-        source = _source(args.models_dir, args.source_spec)
+        source = _source(args.models_dir, args.source_spec, args.camera_index)
     except (SystemExit, ValueError):
         return EXIT_USAGE
 

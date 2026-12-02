@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -107,3 +109,28 @@ def test_scan_flags_any_package_outside_the_runtime_allowlist(tmp_path: Path) ->
     assert any("_internal/charset_normalizer" in f for f in findings)
     assert any("_ssl.pyd" in f for f in findings)
     assert not any(n in f for f in findings for n in ("numpy", "PySide6", "_socket"))
+
+
+def test_entry_dispatches_worker_flag_to_the_worker_without_the_ui(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from focus_tracker.worker import launcher
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(launcher, "run_worker", lambda argv: seen.append(list(argv)) or 7)
+    sys.modules.pop("focus_tracker.ui.app", None)
+    assert entry.dispatch(["--worker", "models", "{}", "2"]) == 7
+    assert seen == [["models", "{}", "2"]]
+    assert "focus_tracker.ui.app" not in sys.modules
+
+
+def test_entry_runs_the_ui_with_the_models_default_otherwise(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from focus_tracker.ui import app
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(app, "main", lambda argv: seen.append(list(argv)) or 0)
+    assert entry.dispatch(["--theme", "dark"]) == 0
+    assert seen[0][:2] == ["--theme", "dark"]
+    assert "--models-dir" in seen[0]

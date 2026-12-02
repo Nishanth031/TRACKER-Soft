@@ -8,9 +8,10 @@ any: frames exist only in memory. Paths are plain strings and are read with
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import cv2
 import numpy as np
@@ -173,6 +174,89 @@ class VideoFileSource:
         return self._released
 
 
+class CameraOpenError(RuntimeError):
+    """No capture backend could open the device, or an open device stopped delivering."""
+
+
+def _backend_ids(backend: str) -> tuple[int, ...]:
+    """OpenCV API preferences to try, in order, for a backend name on this platform."""
+    if sys.platform == "win32":
+        table = {
+            "dshow": (cv2.CAP_DSHOW,),
+            "msmf": (cv2.CAP_MSMF,),
+            "auto": (cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY),
+        }
+    elif sys.platform.startswith("linux"):
+        auto = (cv2.CAP_V4L2, cv2.CAP_ANY)
+        table = {"auto": auto, "dshow": auto, "msmf": auto}
+    else:
+        table = {"auto": (cv2.CAP_ANY,), "dshow": (cv2.CAP_ANY,), "msmf": (cv2.CAP_ANY,)}
+    if backend not in table:
+        raise ValueError("unknown camera backend")
+    return table[backend]
+
+
+class LiveCameraSource:
+    """The webcam, opened on first use and held only until ``release``.
+
+    Frames are returned in memory and never stored. The driver queue is kept at one
+    frame so the pipeline sees the newest image instead of a stale backlog. A read
+    that fails means the device went away, so it raises instead of returning None
+    (the end of a finite source) and the worker reports a failure.
+    """
+
+    def __init__(
+        self,
+        index: int = 0,
+        backend: str = "auto",
+        width: int = 640,
+        height: int = 480,
+        max_side: int = DEFAULT_MAX_SIDE,
+    ) -> None:
+        self._backends = _backend_ids(backend)
+        self._index = index
+        self._size = (width, height)
+        self._max_side = max_side
+        self._capture: Any = None
+        self._released = False
+
+    def open(self) -> None:
+        """Open the device now; raises ``CameraOpenError`` if every backend fails."""
+        if self._released:
+            raise CameraReleasedError("open() after release()")
+        if self._capture is not None:
+            return
+        for api in self._backends:
+            capture = cv2.VideoCapture(self._index, api)
+            if capture.isOpened():
+                capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                capture.set(cv2.CAP_PROP_FRAME_WIDTH, self._size[0])
+                capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self._size[1])
+                self._capture = capture
+                return
+            capture.release()
+        raise CameraOpenError("camera could not be opened")
+
+    def read(self) -> Frame | None:
+        if self._released:
+            raise CameraReleasedError("read() after release()")
+        self.open()
+        ok, frame = self._capture.read()
+        if not ok or frame is None:
+            raise CameraOpenError("camera read failed")
+        return shrink(np.asarray(frame, dtype=np.uint8), self._max_side)
+
+    def release(self) -> None:
+        capture, self._capture = self._capture, None
+        self._released = True
+        if capture is not None:
+            capture.release()
+
+    @property
+    def released(self) -> bool:
+        return self._released
+
+
 def shrink(frame: Frame, max_side: int) -> Frame:
     """Downscale so the longest side is at most ``max_side``; never upscales."""
     h, w = frame.shape[:2]
@@ -202,8 +286,10 @@ def source_from_spec(spec: Mapping[str, str | int | float]) -> CameraSource:
     """Build a source from primitives only, so a spawned child can rebuild it.
 
     Kinds: ``synthetic`` (``image_path``, optional ``present`` and ``absent`` frame
-    counts), ``video`` (``path``, optional ``max_side``) and ``blank`` (``frames``,
-    ``width``, ``height``; black frames, for lifecycle tests).
+    counts), ``video`` (``path``, optional ``max_side``), ``blank`` (``frames``,
+    ``width``, ``height``; black frames, for lifecycle tests) and ``camera``
+    (optional ``index``, ``backend`` of auto, dshow or msmf, ``width``, ``height``).
+    The camera is opened here so a missing device fails before the first frame.
     """
     kind = spec.get("kind")
     if kind == "synthetic":
@@ -221,4 +307,20 @@ def source_from_spec(spec: Mapping[str, str | int | float]) -> CameraSource:
         w, h = _count(spec, "width", 64), _count(spec, "height", 64)
         black = np.zeros((h, w, 3), dtype=np.uint8)
         return FakeCameraSource([black] * _count(spec, "frames", 1))
+    if kind == "camera":
+        raw_index = spec.get("index", 0)
+        if isinstance(raw_index, bool) or not isinstance(raw_index, int) or raw_index < 0:
+            raise ValueError("source spec 'index' must be a non-negative integer")
+        raw_backend = spec.get("backend", "auto")
+        if not isinstance(raw_backend, str):
+            raise ValueError("source spec 'backend' must be a string")
+        live = LiveCameraSource(
+            raw_index, raw_backend, _count(spec, "width", 640), _count(spec, "height", 480)
+        )
+        try:
+            live.open()
+        except BaseException:
+            live.release()
+            raise
+        return live
     raise ValueError("unknown source kind")

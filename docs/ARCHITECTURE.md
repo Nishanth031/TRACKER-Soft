@@ -2,7 +2,7 @@
 
 ## Overview
 
-Focus Tracker is a local desktop app with two processes. The UI process (PySide6, `src/focus_tracker/ui/`) owns the session controller, the pure core state machine, the platform watchers and the SQLite storage. A worker process (`src/focus_tracker/worker/`) owns the camera and the vision models and returns only derived signals. The app opens no network connection (`docs/PRIVACY.md`). The core (`src/focus_tracker/core/`) has no Qt and no OS calls and takes time as an injected value, so the decision logic is tested without a camera. Live camera capture is not implemented yet (`README.md`).
+Focus Tracker is a local desktop app with two processes. The UI process (PySide6, `src/focus_tracker/ui/`) owns the session controller, the pure core state machine, the platform watchers and the SQLite storage. A worker process (`src/focus_tracker/worker/`) owns the camera and the vision models and returns only derived signals. The app opens no network connection (`docs/PRIVACY.md`). The core (`src/focus_tracker/core/`) has no Qt and no OS calls and takes time as an injected value, so the decision logic is tested without a camera. By default the worker reads the webcam; it is opened only while a session runs.
 
 ## Process model
 

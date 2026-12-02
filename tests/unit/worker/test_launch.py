@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import subprocess
 import sys
 import time
@@ -22,6 +23,18 @@ def _spawned(mode: str, **spec: str | int | float) -> WorkerHandle:
 
 def test_the_default_command_is_an_isolated_interpreter_running_the_worker_module() -> None:
     assert (sys.executable, "-I", "-m", "focus_tracker.worker") == WORKER_COMMAND
+
+
+def test_the_frozen_command_is_the_executable_with_the_worker_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    importlib.reload(handle)
+    try:
+        assert (sys.executable, "--worker") == handle.WORKER_COMMAND
+    finally:
+        monkeypatch.undo()
+        importlib.reload(handle)
 
 
 def test_launch_uses_an_argument_list_without_a_shell_and_silences_stderr(

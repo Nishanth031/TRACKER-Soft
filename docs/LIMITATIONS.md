@@ -22,7 +22,7 @@ The detectors and the state machine use fixed rules and fixed defaults. Calibrat
 
 ## Status and not exercised
 
-- No live camera capture source exists. Without `--source-spec` the app shows "Camera off" (`README.md`, `docs/adr/0008-ui.md`). The DSHOW and MSMF camera backends have not been compared.
+- The webcam source was tested on one Windows laptop only. The DSHOW and MSMF camera backends have not been compared.
 - The tier controller is not wired into the worker (`docs/adr/0007-tiering.md`).
 - Settings are held in memory only and are not saved between runs (`docs/adr/0008-ui.md`).
 - CPU on the bench machine (Windows 11, i7-12650HX, `docs/PROGRESS.md`, M5). Eco is 16.6 percent of one core and Balanced is 55.2 percent. The research budget is 8 to 12 percent. High with YOLOX-S reaches 20.0 fps against a 30 fps target, at 138.1 percent CPU. Battery behaviour has not been measured.
@@ -31,4 +31,4 @@ The detectors and the state machine use fixed rules and fixed defaults. Calibrat
 - Evaluation is pending real clips. No accuracy, recall or false-alert numbers have been produced, and the thresholds are untuned.
 - The packaged exe cannot read video files. The build drops the OpenCV FFmpeg plugin, and `eval` and `bench` on video files are developer commands run from a source checkout (`docs/adr/0009-packaging.md`).
 
-- The packaged exe cannot launch the worker process yet: it is started as `sys.executable -I -m focus_tracker.worker`, and in a frozen build `sys.executable` is the app itself. This needs a frozen worker entry point before live capture ships.
+- The packaged exe cannot read video files (the FFmpeg plugin is pruned).
